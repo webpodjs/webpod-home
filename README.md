@@ -29,25 +29,20 @@ npm run build    # static site in dist/
 npm run preview  # serve dist/
 ```
 
-## Deploying to Cloudflare Pages
+## Deploying to Cloudflare
 
-The site is fully static. In the Cloudflare dashboard (Workers & Pages → Create → Pages → Connect to Git), create a project for this repository with:
+The site is fully static. `wrangler.toml` deploys `dist/` as a Worker with static assets (no Worker script; `dist/404.html` for a path that is no page).
 
-| Setting | Value |
-|---|---|
-| Framework preset | Astro |
-| Build command | `npm run build` |
-| Build output directory | `dist` |
-| Production branch | `main` |
-
-Cloudflare Pages takes the Node.js version from `.node-version`. Pull requests get preview deployments. Add `webpodjs.com` under the project's Custom domains.
-
-`wrangler.toml` sets `pages_build_output_dir`, so a local build can also be deployed directly:
+**Workers Builds** (Workers & Pages → Create → Import a repository): build command `npm run build`, deploy command `npx wrangler deploy` (the defaults), production branch `main`. Add `webpodjs.com` under the Worker's Settings → Domains & Routes. Locally:
 
 ```sh
 npm run build
-npx wrangler pages deploy
+npx wrangler deploy
 ```
+
+**Cloudflare Pages** works too (Workers & Pages → Create → Pages → Connect to Git): framework preset Astro, build command `npm run build`, build output directory `dist`; Pages skips this `wrangler.toml`, which is a Worker's.
+
+Both take the Node.js version from `.node-version`.
 
 `public/_headers` makes the hashed assets under `/_astro/` cacheable forever.
 
