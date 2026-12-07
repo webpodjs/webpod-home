@@ -1,0 +1,75 @@
+---
+title: 部署
+description: 响应头、vite build 的产物、发布资产，以及引擎和镜像的托管位置。
+sidebar:
+  order: 11
+---
+
+webpod 应用就是静态文件：页面、引擎和各 Worker 的构建、pod 镜像。主机需要提供的只是几个响应头和 Range 请求。
+
+## 响应头
+
+页面必须是跨源隔离的（`SharedArrayBuffer`：引擎的内存及其环形缓冲区）：
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+请使用 `require-corp`，而不是 `credentialless`：Safari 不支持 `credentialless`。这样每个子资源都必须同源、启用 CORS，或带有 `Cross-Origin-Resource-Policy: cross-origin`；Worker 及其脚本继承该策略，因此也要用同样的两个响应头提供它们。使用 `@webpodjs/vite-plugin` 时，`vite dev` 和 `vite preview` 已经会发送这两个头。
+
+| 主机 | 方法 |
+|---|---|
+| Netlify、Cloudflare Pages | 一个 `_headers` 文件：先写 `/*`，然后缩进写这两个头 |
+| Vercel | `vercel.json`：`{ "headers": [{ "source": "/(.*)", "headers": [{ "key": "Cross-Origin-Opener-Policy", "value": "same-origin" }, { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" }] }] }` |
+| nginx | `add_header Cross-Origin-Opener-Policy same-origin always; add_header Cross-Origin-Embedder-Policy require-corp always;` |
+| Caddy | `header { Cross-Origin-Opener-Policy same-origin; Cross-Origin-Embedder-Policy require-corp }` |
+| GitHub Pages（不能自定义响应头） | SDK 的 `coi-serviceworker.js`：在启动前调用 `ensureCrossOriginIsolation({ serviceWorkerUrl: "/coi-serviceworker.js" })`，它会注册该 service worker 并重新加载一次；注册 `coi-serviceworker.js?preview` 来代替预览 worker（每个作用域只能有一个 worker），并在它旁边提供 `preview-serviceworker.js` |
+
+在控制台中检查：`crossOriginIsolated === true`。
+
+## `vite build` 的产物
+
+```
+dist/index.html, dist/assets/... the app
+dist/webpod-sw.js preview service worker (pod.net.expose), scope: the app
+dist/webpod/engine/                   engine build (engine-manifest.json, .wasm, .data, ...)
+dist/webpod/fs-worker/, net-worker/ Workers (worker.js, pkg/*.wasm)
+dist/webpod/images/<name>/ pod images, unless copy: { images: false }
+```
+
+service worker 必须留在应用的根路径（它的作用域必须包含页面）。`.wasm` 必须以 `application/wasm` 提供（用于流式编译）。
+
+## 发布资产
+
+每个发布版都带有全部预构建、相互匹配的组件，分布在两个标签同为 `vX.Y.Z` 的 GitHub 发布中：webpodjs/webpod 的（`scripts/release/build-assets.sh`、`.github/workflows/release.yml`）和 [webpodjs/webpod-images](https://github.com/webpodjs/webpod-images) 的（它的 `release.sh`），后者基于前者构建，其启动快照绑定到前者的引擎。直到 0.3.2，webpodjs/webpod 的发布中也包含镜像和 npm 只读树，其 `release.json` 和 `SHA256SUMS` 也涵盖它们：这时下面的 `images` 就是 `base`。
+
+| 资产 | 发布 | 内容 |
+|---|---|---|
+| `webpod-engine-qemu-wasm-X.Y.Z.tar.zst` | webpod | 引擎 dist（`engine-manifest.json` 及其列出的文件）。QEMU-Wasm 采用 GPL-2.0 许可，与 Apache-2.0 许可的各个包分开分发 |
+| `webpodjs-<package>-X.Y.Z.tgz` | webpod | npm 包：`@webpodjs/sdk`、`react`、`vite-plugin`、`fs-worker`、`net-worker`、`abi` |
+| `webpodjs-host-exec-X.Y.Z.tgz` | webpod | `@webpodjs/host-exec`（自 0.2.0 起）：宿主进程的 node Worker，只打包，不发布到 npm |
+| `release.json`、`SHA256SUMS` | webpod | 索引（引擎构建 id、各个包）和校验和 |
+| `webpod-image-<name>-X.Y.Z.tar.zst` | webpod-images | 内置镜像（`base`、`node`、`node-fast`、`python`）：`root.erofs`、`.wpim`、`.wpz`、`image.json`、`build.json` 和 `boot/`（针对本发布版引擎的启动快照）。`node-fast`（自 0.2.0 起）是用于宿主进程的 `node`（[宿主进程](/zh-cn/docs/guides/host-exec/)） |
+| `webpod-npm-tree-X.Y.Z.bin` | webpod-images | 宿主进程使用的 npm 只读树（`hostExec.tree`，自 0.2.0 起）：node 镜像自带的 npm，自 0.3.0 起包括它的 corepack，自 0.3.2 起包括它的 yarn 1 |
+| `images.json`、`SHA256SUMS` | webpod-images | 索引（引擎构建、各镜像、每个启动快照绑定的引擎、只读树的 npm 版本）和校验和 |
+
+```sh
+v=0.3.2; base=https://github.com/webpodjs/webpod/releases/download/v$v
+images=$base   # up to 0.3.2; later releases: https://github.com/webpodjs/webpod-images/releases/download/v$v
+curl -LO "$base/webpod-engine-qemu-wasm-$v.tar.zst" && curl -L "$base/SHA256SUMS" | sha256sum --ignore-missing -c
+curl -LO "$images/webpod-image-node-$v.tar.zst" && curl -L "$images/SHA256SUMS" | sha256sum --ignore-missing -c
+mkdir -p webpod/engine webpod/images/node
+tar --zstd -xf webpod-engine-qemu-wasm-$v.tar.zst -C webpod/engine
+tar --zstd -xf webpod-image-node-$v.tar.zst -C webpod/images/node
+```
+
+让 `@webpodjs/vite-plugin` 指向这些目录（`webpod({ engine: "webpod/engine", images: { node: "webpod/images/node" } })`），或按上文所述把它们上传到 CDN：引擎使用页面的响应头（同源，或 CORS 加 `Cross-Origin-Resource-Policy: cross-origin`），镜像使用 CORS 和 Range。请使用同一版本的引擎和镜像：启动快照只能在制作它的那个引擎构建上恢复（`images.json` 中写明了是哪个）；换用其他引擎时，首次启动是冷启动。发布流程见 [`docs/contributing/release.md`](https://github.com/webpodjs/webpod/blob/main/docs/contributing/release.md)。
+
+## 部署的其余部分
+
+- [镜像](/zh-cn/docs/guides/images/#托管镜像)：把镜像一次性托管到 CDN 上，支持 CORS 和 Range 请求。
+- [网络](/zh-cn/docs/guides/networking/#cors-代理和中继)：部署 CORS 代理和中继，并由你的后端签发它们的令牌。
+- [预览](/zh-cn/docs/guides/previews/)：使用 SDK 自带的预览源，或你自己的预览源。
+- [执行源](/zh-cn/docs/guides/execution-origin/#托管执行源)：为宿主进程托管你自己的执行源。
+- [自托管共享源](/zh-cn/docs/guides/self-hosting/)：部署你自己的 webpodexec.top 和 webpodsandbox.top 副本。

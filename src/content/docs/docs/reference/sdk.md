@@ -1,6 +1,341 @@
 ---
 title: "@webpodjs/sdk"
-description: "SDK API reference."
+description: API reference of @webpodjs/sdk, Pod.boot and its options, processes, files, networking, snapshots, tools, host processes and errors.
+sidebar:
+  order: 1
 ---
 
-This page is being written.
+`@webpodjs/sdk` is the JavaScript API of WebPod. It is plain ES modules with no runtime dependencies.
+
+```ts
+import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
+```
+
+| Entry | |
+|---|---|
+| `@webpodjs/sdk` | everything below |
+| `@webpodjs/sdk/testing` | `createMemoryBackend()`: the API without an engine, for tests |
+| `dist/coi-serviceworker.js` | service worker that adds the isolation headers (`ensureCrossOriginIsolation`) |
+| `dist/preview-serviceworker.js` | service worker that serves previews on the app's origin |
+| `dist/preview-relay.html`, `preview-relay.js` | the files of a preview origin |
+| `dist/exec-frame.html` | the page of an execution origin |
+
+## `Pod`
+
+### `Pod.boot(options?)`
+
+`static boot(options?: BootOptions): Promise<Pod>`
+
+Boots a pod and resolves once its guest agent answers (and the shared workspace is mounted). Without `engine` or `backend` it rejects with `ENGINE_UNAVAILABLE`. In a Vite app, `bootPod()` from `virtual:webpod` calls it for you ([Vite plugin](/docs/reference/vite-plugin/#bootpodoptions)).
+
+### `BootOptions`
+
+| Option | Type | Default | |
+|---|---|---|---|
+| `engine` | `EngineOptions` | | the engine build and its Workers (below) |
+| `memory` | `string \| number` | `"512MiB"` (a boot snapshot's when left out) | guest RAM: `"256MiB"`, `"1GiB"` or bytes |
+| `cpus` | `number` | 1 | vCPUs; more than 1 requires cross-origin isolation |
+| `persist` | `string` | | the persistent volume's name; also keys the pod CA (stable fingerprint) |
+| `image` | `string` | `"webpod/base"` | image name recorded in `pod.config` |
+| `isolation` | `"auto" \| "require"` | `"auto"` | `"require"` fails with `UNSUPPORTED` without cross-origin isolation |
+| `network` | `NetworkOptions` | | guest networking; needs `engine.net` |
+| `hostExec` | `HostExecOptions` | off | host processes (experimental) |
+| `executionOrigin` | `string \| false` | none; `Pod.defaultExecutionOrigin` with `hostExec.node` | URL of `exec-frame.html` on another site: the pod runs in a hidden iframe there. `false`: in this page |
+| `tools` | `ToolLock[]` | | tool packages the pod gets launchers for, downloaded on first use |
+| `outputBuffer` | `number` | 1 MiB | default `SpawnOptions.outputBuffer` of the pod's processes |
+| `backend` | `PodBackend \| (config) => PodBackend` | | a custom backend instead of the engine |
+
+### `EngineOptions`
+
+| Option | Default | |
+|---|---|---|
+| `manifestUrl` | (required) | URL of the engine build's `engine-manifest.json` |
+| `fs` | | the FS Worker: `() => fsWorker(url, init)` (a factory: the engine starts while it opens its volumes, and a failed boot snapshot can fall back to a cold boot), or an awaited attachment |
+| `net` | | the net Worker: `netWorker(url, options?)`; also gives previews and `pod.fetch` |
+| `bootSnapshot` | | URL of a published boot snapshot (`<image>/boot/`), resumed by a new pod; needs `fs` as a factory |
+| `snapshot`, `snapshotFallback` | | resume a memory snapshot (`pod.backend.snapshotMemory(name)`); falls back to a cold boot unless `snapshotFallback: false` |
+| `cmdline` | a boot snapshot's | extra kernel command line |
+| `freezePaths` | `["/data"]` | file systems frozen around a disk snapshot |
+| `caCertificate` | the net Worker's pod CA | CA certificate (PEM) installed in the guest's trust stores |
+| `onLog(level, text)` | warnings to the console | engine and Worker logs |
+| `onConsole(bytes)` | | the guest console's bytes from the first one |
+| `engineTimeoutMs` | 60000 | until the engine reports its channels (visible time, after the engine's download) |
+| `bootTimeoutMs` | 120000 | from the channels to the agent's hello (waits on while downloads make progress) |
+| `downloadStallMs` | 30000 | a download the boot waits for may go this long without progress |
+| `agentRestarts` | 3 | agent restarts within a minute that the pod goes on after |
+| `tbSize` | 256, 128 on phones, tablets and devices with ≤ 4 GB | the TCG translation buffer, MiB |
+| `prepare` | `true` | start the engine while the FS Worker opens its volumes |
+| `prepared` | | an engine started ahead with `PodHost.prepare({ manifestUrl, memoryBytes })` |
+| `pumps` | `"worker"` | where the console, agent and QMP rings are pumped (`"main"`: the page's thread) |
+| `mounts` | | subtrees of `pod.fs` served by other `PodFs` implementations |
+| `blocks` | | extra block devices |
+
+With `executionOrigin`, `engine.fs` and `engine.net` are given as data, `{ url, init, options }` and `{ url, options }`, and only `onLog`, `onConsole`, the Workers' `options.onLog` and `network.relay.getToken` may be functions ([Execution origin](/docs/guides/execution-origin/)).
+
+### `fsWorker(url, init, options?)` and `netWorker(url, options?)`
+
+`fsWorker` starts the FS Worker (`@webpodjs/fs-worker`'s `dist/worker.js`) and resolves with its attachment. The main `init` fields:
+
+| Field | |
+|---|---|
+| `podId` | the pod's storage name in OPFS |
+| `imageUrl`, `manifestUrl` | the image's `root.erofs` and `root.erofs.wpim` (`.wpz` and `.prefetch.json` next to it are found by name) |
+| `dataSize` | data disk size in bytes |
+| `workspace` | `{}` for the shared `/workspace` (`mountPoint`, `localPaths` (default `["node_modules"]`), `packs`), or `false` |
+| `restore` | a snapshot to restore before serving |
+| `shares` | host shares (`["webpod-home", "webpod-tmp"]` for `node-fast`) |
+| `dataBackend` | `"auto"` (default), `"opfs"`, `"idb"` or `"memory"` |
+
+The full list is in [`packages/fs-worker/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/fs-worker/README.md). `netWorker` returns the net Worker's attachment (`@webpodjs/net-worker`'s `dist/worker.js`); its options are `network`, `onLog` and `caKey` ([`packages/net-worker/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/net-worker/README.md)).
+
+### Static properties
+
+| | |
+|---|---|
+| `Pod.defaultExecutionOrigin` | where pods with `hostExec.node` and no `executionOrigin` run: `DEFAULT_EXECUTION_ORIGIN`, `https://webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html`. Set it to your own, or `false` for the page |
+| `Pod.defaultPreviewRelay` | where `pod.net.expose` shows previews without a `relay`: `DEFAULT_PREVIEW_RELAY`, `https://{id}.webpodsandbox.top/v<VERSION>/preview-relay.html`. Set it to your own, or `false` for the app's origin |
+
+Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's origin.
+
+### Instance members
+
+| Member | |
+|---|---|
+| `pod.id` | a random id of this pod, used in preview URLs |
+| `pod.config` | `{ image, memoryBytes, cpus, persist, mode }` |
+| `pod.mode` | `"iso"` (cross-origin isolated) or `"noiso"` |
+| `pod.spawn(command, args?, options?)` | starts a process: `PodProcess` |
+| `pod.exec(command, args?, options?)` | runs a process to completion: `Promise<ExecResult>` |
+| `pod.fs` | the guest file system: `PodFs` |
+| `pod.net.expose(port, options?)` | a URL showing a guest port, for an iframe |
+| `pod.net.connect(port)` | a raw TCP connection to a guest port: `{ readable, writable, abort() }`; `ECONNREFUSED` if nothing listens |
+| `pod.fetch(input, init?)` | `fetch()` against a server in the pod (`http://localhost:PORT/...`) |
+| `pod.snapshot(name, meta?)` | takes a disk snapshot: `Promise<SnapshotInfo>` |
+| `pod.snapshots` | `PodSnapshots` |
+| `pod.tools` | `PodTools` (wpm) |
+| `pod.hostExec` | `PodHostExec` |
+| `pod.console` | the guest console: `{ readable, writable }` byte streams |
+| `pod.on("agent-restart", listener)` | the guest agent started a new session; returns an unsubscribe function |
+| `pod.backend` | the backend the pod runs on (an engine backend, or a `RemoteBackend` in an execution origin) |
+| `pod.disposed` | whether `dispose()` was called |
+| `pod.dispose()` | stops the pod; resolves once storage is flushed. Later calls fail with `DISPOSED` |
+
+## Processes
+
+### `SpawnOptions`
+
+| Option | |
+|---|---|
+| `cwd` | working directory |
+| `env` | merged over the image's default environment |
+| `pty` | `true` (80×24) or `{ cols, rows }`: a PTY; stderr is merged into stdout, `TERM` is `xterm-256color` unless `env` has one |
+| `user` | `uid[:gid]` or `name[:group]`; default the image's user |
+| `stdin` | `ReadableStream<Uint8Array> \| Uint8Array \| string`, piped in and then closed; without it `process.stdin` is writable |
+| `outputBuffer` | bytes of each output stream held while nothing reads it (default 1 MiB; `Infinity` drops nothing) |
+
+### `ExecOptions`
+
+`SpawnOptions` plus:
+
+| Option | |
+|---|---|
+| `maxBuffer` | bytes of stdout, and of stderr, collected at most (default 16 MiB): past it the process is killed and `exec` rejects with `ENOBUFS` |
+| `truncate` | `"tail"`: past `maxBuffer`, keep the last bytes and let the process run on |
+
+### `PodProcess`
+
+```ts
+interface PodProcess {
+  readonly pid: Promise<number>;
+  readonly stdin: WritableStream<Uint8Array>;
+  readonly stdout: ReadableStream<Uint8Array>;
+  readonly stderr: ReadableStream<Uint8Array>; // empty with a PTY
+  readonly exit: Promise<ExitStatus>;          // rejects when the process could not be started
+  readonly dropped: { stdout: number; stderr: number };
+  readonly runner?: "guest" | "host";
+  kill(signal?: Signal): Promise<void>;        // default SIGTERM
+  resize(size: { cols: number; rows: number }): Promise<void>;
+}
+
+interface ExitStatus { code: number | null; signal: Signal | null; dropped?: { stdout: number; stderr: number } }
+interface ExecResult extends ExitStatus { stdout: string; stderr: string }
+
+type Signal = "SIGHUP" | "SIGINT" | "SIGQUIT" | "SIGKILL" | "SIGUSR1" | "SIGUSR2" | "SIGTERM"
+  | "SIGCONT" | "SIGSTOP" | "SIGTSTP" | "SIGWINCH";
+```
+
+`SIGNAL_NUMBERS` maps each signal to its number.
+
+## Files: `PodFs`
+
+Paths are absolute guest paths.
+
+```ts
+interface PodFs {
+  readFile(path: string): Promise<Uint8Array>;
+  readFile(path: string, encoding: "utf8"): Promise<string>;
+  createReadStream(path: string): ReadableStream<Uint8Array>;
+  writeFile(path: string, data: Uint8Array | string | ReadableStream<Uint8Array>,
+            options?: { mode?: number; durable?: boolean }): Promise<void>; // durable: default true
+  readdir(path: string): Promise<{ name: string; type: FileType }[]>;
+  mkdir(path: string, options?: { recursive?: boolean; mode?: number }): Promise<void>;
+  rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
+  stat(path: string): Promise<Stat>;  // follows symlinks
+  lstat(path: string): Promise<Stat>;
+  rename(from: string, to: string): Promise<void>;
+  chmod(path: string, mode: number): Promise<void>;
+  symlink(target: string, path: string): Promise<void>;
+  readlink(path: string): Promise<string>;
+  watch(path: string, listener: (events: FsEvent[]) => void, options?: { recursive?: boolean }): Promise<{ close(): Promise<void> }>;
+  sync?(): Promise<void>; // everything written so far on storage
+}
+
+type FileType = "file" | "dir" | "symlink" | "other";
+interface Stat { type: FileType; size: number; mode: number; mtime: number } // mtime: ms since the epoch
+interface FsEvent { type: "create" | "modify" | "delete" | "overflow"; path: string }
+```
+
+### `exportTar(fs, path)` and `importTar(fs, tar, path)`
+
+`exportTar(fs: PodFs, path: string): ReadableStream<Uint8Array>` streams a tar archive of a tree; `importTar(fs: PodFs, tar: Blob | ReadableStream<Uint8Array> | Uint8Array, path: string): Promise<TarImportResult>` unpacks one (`{ files, dirs, symlinks, skipped }`). See [Files and snapshots](/docs/guides/files/#tar-import-and-export).
+
+## Networking
+
+### `ExposeOptions`
+
+`pod.net.expose(port, options?)`:
+
+| Option | Default | |
+|---|---|---|
+| `relay` | `Pod.defaultPreviewRelay` | URL of a preview origin's `preview-relay.html` (`{id}` in it: an origin per preview), or `false` for the app's origin |
+| `startRetry` | 20 | seconds during which a navigation answered with 502, 503 or 504 is retried; `false` or 0: none |
+| `serviceWorker` | `"./preview-serviceworker.js"` | with `relay: false`: the preview service worker's URL |
+| `scope` | the worker's directory | with `relay: false`: its registration scope |
+
+### `NetworkOptions`
+
+| Option | |
+|---|---|
+| `mode` | `"browser"` (default): HTTP(S) through `fetch()`, WebSocket through the browser. `"none"`: no egress unless a route allows it |
+| `corsProxy` | `string \| { url, token? }`: a WebPod CORS proxy, for `via: "cors-proxy"` routes |
+| `relay` | `{ url, token?, getToken? }`: an L4 relay; raw TCP goes through it by default. `getToken()` is called for each connection |
+| `dns` | `{ upstream? }` (default `"9.9.9.9:53"` with a relay) or `false`: DNS records other than A and AAAA through the relay |
+| `routes` | `NetworkRoute[]`: first match wins, before the defaults |
+| `lan` | `string \| { name, allow? }`: join a LAN with the page's other pods of that name |
+| `hostname` | this pod's name on the LAN (default: the persistent volume's name, else `pod-<n>`) |
+| `mtu` | link MTU (default 65520, the engine's) |
+
+```ts
+interface NetworkRoute {
+  host?: string;                       // "example.com", "*.pypi.org", "10.0.0.0/8" or "*" (default)
+  ports?: number | [number, number];   // one port or an inclusive range
+  protocol?: "http" | "tls" | "websocket" | "tcp" | "udp";
+  via: "fetch" | "websocket" | "cors-proxy" | "relay" | "deny";
+  stripHeaders?: "non-safelisted";     // with via "fetch": only CORS-safelisted request headers
+}
+```
+
+Defaults after your routes: the public npm and PyPI registries through `fetch` with `stripHeaders: "non-safelisted"`, HTTP and TLS through `fetch`, WebSocket through `websocket`, TCP and UDP through the relay, or denied without one. See [Networking](/docs/guides/networking/).
+
+## Snapshots
+
+```ts
+interface PodSnapshots {
+  take(name: string, meta?: Record<string, unknown>): Promise<SnapshotInfo>;
+  list(): Promise<SnapshotInfo[]>;
+  delete(name: string): Promise<boolean>;
+  export(name: string): Promise<File>;
+  import(file: Blob, name?: string): Promise<SnapshotInfo>;
+}
+interface SnapshotInfo { name: string; created: number; volumes: Record<string, string>; meta: Record<string, unknown> }
+```
+
+Restore a snapshot by booting with `fsWorker(url, { ...init, restore: name })` (`bootPod({ fs: { restore: name } })`). `pod.snapshots` throws `UNSUPPORTED` on a backend without an FS Worker.
+
+## Tools: `PodTools`
+
+`pod.tools` runs `wpm` in the pod (images `node` and `node-fast`). See [Tool packages](/docs/guides/tools/).
+
+| Method | |
+|---|---|
+| `install(specs?, options?)` | installs packages (`"git"`, `"git@2.52.0-wp.1"`, or `ToolLock`s checked against their integrity); none: what the nearest `.webpod/tools.json` pins. `Promise<ToolPackage[]>` |
+| `register(locks, options?)` | launchers for locked packages, downloaded on first use |
+| `list()` | `Promise<ToolPackage[]>` |
+| `remove(names)` | removes packages (a name, a command, or `name@version`) |
+| `which(command, options?)` | what a command runs in `options.cwd`: `ToolCommand`, or `null` |
+
+`ToolOptions`: `cwd` (default `/workspace`), `save` (pin in `.webpod/tools.json`), `force` (take commands another package has). `ToolLock` is `{ name, version, integrity, commands, low? }`; `ToolPackage` is `{ name, version, integrity, abi, commands, default, size, license?, source?, lazy? }`.
+
+## Host processes: `HostExecOptions` and `pod.hostExec`
+
+| Option | Default | |
+|---|---|---|
+| `node` | `false` | run `node`, `npm` and `npx` on the host |
+| `workerUrl` | the execution origin's `host-exec/worker.js` | @webpodjs/host-exec's `dist/worker.js`; required in the page |
+| `tree` | `tree.bin` next to `workerUrl` | npm's read-only tree (`webpod-npm-tree-<version>.bin`), a URL or an `ArrayBuffer`; without it node runs, npm does not |
+| `pool`, `poolBurst` | 1, 3 | booted Workers kept ready |
+| `maxProcesses` | 8 (6 on constrained devices) | host processes alive at once |
+| `maxThreads` | twice `maxProcesses` | `worker_threads` alive at once |
+| `memoryBudgetMB` | 2048 (768 on constrained devices) | host memory for processes that declare theirs (tool packages) |
+| `env`, `uid`, `gid`, `commands`, `execPath` | | environment, identity, the commands run as host node (default `node`, `npm`, `npx`), node's path in the image |
+| `onLog(level, text)` | | host-exec logs |
+
+`pod.hostExec`:
+
+```ts
+interface PodHostExec {
+  readonly status: { node: "on" | "off" | "unavailable"; reason?: string; runners: "node"[] };
+  enabled: boolean; // false: processes started from now on run in the guest
+  on(event: "fallback", listener: (e: { pid: number | null; argv: string[]; reason: string; rerun: boolean }) => void): () => void;
+}
+```
+
+See [Host processes](/docs/guides/host-exec/).
+
+## Isolation and features
+
+| Function | |
+|---|---|
+| `detectFeatures()` | `Promise<Features>`: `secureContext`, `crossOriginIsolated`, `sharedArrayBuffer`, `atomicsWaitAsync`, `wasmThreads`, `memory64`, `jspi`, `serviceWorker`, `opfs`, `opfsSyncAccessHandle`, `webLocks`, `compressionStreams` |
+| `ensureCrossOriginIsolation({ serviceWorkerUrl, coep? })` | registers `coi-serviceworker.js` and reloads once when the page is not isolated: `{ isolated: true, via: "headers" \| "service-worker" }` or `{ isolated: false, reason }` |
+
+## Errors: `WebPodError`
+
+Errors are `WebPodError`s, with `name` `"WebPodError"`, a `code`, and a message that starts with the code.
+
+```ts
+try {
+  await pod.fs.readFile("/nope");
+} catch (e) {
+  if (e instanceof WebPodError && e.code === "ENOENT") { /* ... */ }
+}
+```
+
+| Code | |
+|---|---|
+| `ENOENT`, `EEXIST`, `ENOTDIR`, `EISDIR`, `ENOTEMPTY`, `EACCES`, `EPERM`, `EXDEV`, `EBUSY`, `EIO` | file system errors, as POSIX |
+| `EINVAL` | an invalid argument or option |
+| `ENOSPC` | the origin's storage is full |
+| `ENOBUFS` | `pod.exec` past `maxBuffer` |
+| `ECONNREFUSED`, `ECONNRESET` | `pod.net.connect`, `pod.fetch`: nothing listens, or the connection broke |
+| `ABORTED` | the operation was aborted |
+| `SPAWN_FAILED` | the process could not be started |
+| `PROTOCOL` | an unexpected message between the SDK and the agent or a Worker |
+| `ENGINE_UNAVAILABLE` | no engine configured, or the engine or the execution origin's frame does not answer |
+| `UNSUPPORTED` | not available here (no isolation, no backend support, an option that cannot cross to an execution origin) |
+| `DISPOSED` | the pod has been disposed |
+| `AGENT_RESTARTED` | the guest agent started a new session ([Processes](/docs/guides/processes/#agent-restarts)) |
+
+## Utilities
+
+| Export | |
+|---|---|
+| `VERSION` | the SDK's version |
+| `parseSize(value)` | `"1GiB"`, `"512MiB"` or a number to bytes |
+| `iterate(stream)`, `withAsyncIterator(stream)` | async iteration of a `ReadableStream`, on iOS too |
+| `WPM` | where the node images carry wpm |
+| `createMemoryBackend()` (`@webpodjs/sdk/testing`) | an in-memory backend for tests: `Pod.boot({ backend: createMemoryBackend() })` |
+
+### Lower-level APIs
+
+`createEngineBackend`, `createAgentBackend` (the guest agent protocol over any byte stream), `createWorkspaceFs`, `createFsRouter`, `PodHost`, `PreparedEngine`, `DeviceWorker` and the ring classes (`RingProducer`, `RingConsumer`, `createRing`, `waitReadable`, ...) are exported for custom backends and device Workers. They are described in [`packages/sdk/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/sdk/README.md) and the design documents.

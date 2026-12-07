@@ -1,0 +1,157 @@
+---
+title: 启动 pod
+description: 安装软件包和资源，用 Vite 插件或 SDK 启动 pod，并配置内存、存储、启动快照和隔离。
+sidebar:
+  order: 1
+---
+
+## pod 需要什么
+
+一个 WebPod 应用由三部分组成，它们必须来自**同一个版本**：
+
+1. **npm 包**：`@webpodjs/sdk`、`@webpodjs/fs-worker`、`@webpodjs/net-worker`，以及可选的 `@webpodjs/vite-plugin`、`@webpodjs/react` 和 `@webpodjs/host-exec`。
+2. **仿真引擎**：webpodjs/webpod 发布中的 `webpod-engine-qemu-wasm-<version>.tar.zst`（GPL-2.0，单独分发）。
+3. **容器镜像**：webpodjs/webpod-images 同版本发布中的内置镜像（`base`、`node`、`node-fast`、`python`），或用 `webpod-build` 构建的自有镜像（[镜像](/zh-cn/docs/guides/images/)）。
+
+发布的镜像包含一个绑定到该版本引擎构建的启动快照，因此 pod 的首次启动只需几秒即可恢复，而不是约 20 秒的 Linux 冷启动；换用其他引擎构建时则会冷启动。从哪里下载这些内容：见[快速开始](/zh-cn/docs/start/quickstart/)和[部署](/zh-cn/docs/guides/deployment/#发布资产)。
+
+## 使用 Vite 插件
+
+`@webpodjs/vite-plugin` 发送跨源隔离响应头，提供引擎、各 Worker 和镜像，并为应用提供一个把它们组装起来的 `bootPod()`：
+
+```js
+// vite.config.js
+import { defineConfig } from "vite";
+import webpod from "@webpodjs/vite-plugin";
+
+export default defineConfig({
+  plugins: [
+    webpod({
+      engine: "/path/to/webpod/engine",
+      images: { node: "/path/to/webpod/images/node" },
+    }),
+  ],
+});
+```
+
+```js
+import { bootPod } from "virtual:webpod"; // 类型：/// <reference types="@webpodjs/vite-plugin/client" />
+
+const pod = await bootPod({
+  image: "node",     // 插件 images 中的名称（默认：第一个）
+  id: "my-project",  // pod 的持久化存储：重新加载后使用相同 id 就是同一个 pod
+});
+```
+
+`bootPod` 基于镜像创建 FS Worker、net Worker 和引擎，注册预览 service worker，让新 pod 恢复镜像的启动快照，然后调用 `Pod.boot`。它的选项：
+
+| 选项 | 默认值 | |
+|---|---|---|
+| `image` | 第一个镜像 | 插件 `images` 中的镜像名 |
+| `id` | `"webpod"` | 命名 pod 的持久化数据盘和工作区（OPFS） |
+| `memory` | 启动快照的值，否则为 `"1GiB"` | 客户机内存，如 `"512MiB"`、`"2GiB"` 或字节数 |
+| `cpus` | 启动快照的值，否则为 1 | vCPU 数；大于 1 时需要跨源隔离 |
+| `dataSize` | 2 GiB | 数据盘大小（字节）；占用的配额取决于客户机实际写入的数据 |
+| `cmdline` | 启动快照的值 | 额外的内核参数 |
+| `boot` | 镜像的启动快照 | 启动快照的 URL，或 `false` 表示冷启动 |
+| `workspace` | `true` | 共享的 `/workspace`；`false` 表示不使用 |
+| `network` | 开启客户机网络 | `NetworkOptions`（[网络](/zh-cn/docs/guides/networking/)），或 `false` 表示无网络 |
+| `fs` | | 额外的 FS Worker 初始化字段，例如 `{ restore: "snapshot-name" }` |
+| `hostExec` | 关闭 | 宿主进程（[宿主进程](/zh-cn/docs/guides/host-exec/)） |
+| `tools` | 镜像自带的 | pod 获得启动器的工具包（[工具包](/zh-cn/docs/guides/tools/)） |
+| `executionOrigin` | 插件的设置 | `false` 表示即使插件配置了执行源，也在当前页面中启动 |
+| `onLog`、`onConsole` | 警告输出到控制台 | 引擎和 Worker 的日志；客户机控制台从第一个字节起的输出 |
+
+插件自身的选项见 [Vite 插件参考](/zh-cn/docs/reference/vite-plugin/)。
+
+## 直接使用 SDK
+
+不使用插件时，需要自己提供引擎、各 Worker 和镜像，并把它们传给 `Pod.boot`：
+
+```ts
+import { Pod, fsWorker, netWorker } from "@webpodjs/sdk";
+
+const pod = await Pod.boot({
+  persist: "my-workspace",
+  memory: "1GiB",
+  engine: {
+    manifestUrl: "/webpod/engine/engine-manifest.json",
+    bootSnapshot: "/webpod/images/node/boot/",
+    fs: () =>
+      fsWorker("/webpod/fs-worker/worker.js", {
+        podId: "my-workspace",
+        imageUrl: "/webpod/images/node/root.erofs",
+        manifestUrl: "/webpod/images/node/root.erofs.wpim",
+        dataSize: 2 ** 31,
+        workspace: {},
+      }),
+    net: netWorker("/webpod/net-worker/worker.js"),
+  },
+});
+```
+
+- `engine.fs` 以**工厂函数**（`() => fsWorker(...)`）的形式传入，可以让引擎在 FS Worker 打开卷的同时启动，也让启动快照失败时可以用新的 FS Worker 回退到冷启动。`bootSnapshot` 要求这种形式。
+- `engine.net` 接入 net Worker：客户机网络、预览和 `pod.fetch`。没有它，pod 就没有网络。
+- `workspace: {}` 为 pod 提供共享的 `/workspace`。内置镜像的启动快照是带着它制作的。
+
+`Pod.boot` 的全部选项见 [SDK 参考](/zh-cn/docs/reference/sdk/#bootoptions)。
+
+## 跨源隔离
+
+引擎需要 `SharedArrayBuffer`，因此页面必须是跨源隔离的：
+
+```http
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Vite 插件会在 `vite dev` 和 `vite preview` 中发送它们；生产环境的主机见[部署](/zh-cn/docs/guides/deployment/#响应头)。可在控制台中检查：`crossOriginIsolated === true`。
+
+`Pod.boot({ isolation })` 决定缺少隔离时的行为：`"auto"`（默认）以 `noiso` 模式启动，`"require"` 以 `UNSUPPORTED` 失败。`pod.mode` 表明 pod 实际处于哪种模式。真实的引擎需要隔离。
+
+对于无法发送响应头的主机（GitHub Pages），SDK 的 service worker 可以补上它们：
+
+```js
+import { ensureCrossOriginIsolation } from "@webpodjs/sdk";
+
+const result = await ensureCrossOriginIsolation({ serviceWorkerUrl: "/coi-serviceworker.js" });
+// { isolated: true, via: "headers" | "service-worker" } 或 { isolated: false, reason }
+```
+
+它注册 `coi-serviceworker.js`（来自 `@webpodjs/sdk/dist`，由页面所在的源提供），重新加载页面一次，然后 resolve。一个作用域只能由一个 service worker 控制：当预览运行在应用的源上时，请注册 `coi-serviceworker.js?preview`，而不是注册两个 worker。
+
+## 特性检测
+
+`detectFeatures()` 在启动之前报告浏览器的能力：
+
+```js
+import { detectFeatures } from "@webpodjs/sdk";
+
+const f = await detectFeatures();
+// { secureContext, crossOriginIsolated, sharedArrayBuffer, atomicsWaitAsync, wasmThreads, memory64,
+//   jspi, serviceWorker, opfs, opfsSyncAccessHandle, webLocks, compressionStreams }
+```
+
+`opfs` 和 `opfsSyncAccessHandle` 是实际探测出来的（会创建一个文件），而不只是检查 API 是否存在。
+
+## 启动快照
+
+当 FS Worker 报告数据盘从未被写入过（即新 pod）时，SDK 会导入启动快照（只导入缺少的分块），用它恢复数据盘，并从它恢复引擎。只要有任何一项不匹配（引擎构建、内存、内核命令行、设备或镜像），pod 就会冷启动。保持默认值的内存、vCPU 和内核命令行在每次启动时都取自快照的 `boot.json`，从而使机器与快照一致。
+
+为自己的镜像制作启动快照，请使用 `webpod-build snapshot`（[镜像](/zh-cn/docs/guides/images/#启动快照)）。
+
+## 启动需要多长时间
+
+- 引擎的下载（它的 wasm 和客户机包，约 29 MB）和启动快照的导入（node 镜像为 27 MB）只发生一次，之后来自浏览器缓存和 OPFS。
+- 有启动快照时，新 pod 几秒内即可就绪；Linux 冷启动约需 20 秒。
+- 若要更早启动引擎（例如在页面加载时），传入 `engine.prepared: PodHost.prepare({ manifestUrl, memoryBytes })`；一个预先准备的引擎只能用于一次启动。
+
+下载不计时：引擎的下载只有在 `engine.downloadStallMs`（默认 30 秒）内没有任何进展时才会失败。启动和命令的超时（`engine.engineTimeoutMs`，默认 60 秒；`engine.bootTimeoutMs`，默认 120 秒）只计算页面可见的时间：隐藏页面的时间不计入。启动失败时会说明进行到了哪一步，例如 `guest agent did not say hello (its last step: console: webpod: formatting /dev/vdb, at 12.3 s)`。
+
+## 释放
+
+当不再需要 pod 时，调用 `await pod.dispose()`：它会停止引擎，并在 FS Worker 写回所有待写入的数据后 resolve。之后对该 pod 的调用会以 `DISPOSED` 失败。页面被隐藏或关闭（`pagehide`）时，pod 也会写回客户机和 FS Worker 的数据。
+
+## 多个 pod
+
+一个页面可以运行多个 pod，各自使用不同的 id。`network.lan` 相同的 pod 可以通过主机名互相访问（[网络](/zh-cn/docs/guides/networking/#pod-之间互相通信)）。
