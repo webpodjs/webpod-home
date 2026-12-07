@@ -1,3 +1,9 @@
+# webpodjs.com: a static site (Astro), deployed as a Worker with static assets. Cloudflare Workers Builds runs
+# `npm run build` and `npx wrangler deploy`, which uploads ./dist; no Worker script.
 name = "webpod-home"
 compatibility_date = "2026-12-01"
-pages_build_output_dir = "./dist"
+
+[assets]
+directory = "./dist"
+# dist/404.html for a path that is no page.
+not_found_handling = "404-page"
