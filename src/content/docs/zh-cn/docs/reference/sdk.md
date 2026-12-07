@@ -1,6 +1,341 @@
 ---
 title: "@webpodjs/sdk"
-description: "SDK API 参考。"
+description: "@webpodjs/sdk 的 API 参考：Pod.boot 及其选项、进程、文件、网络、快照、工具、宿主进程和错误。"
+sidebar:
+  order: 1
 ---
 
-本页正在编写中。
+`@webpodjs/sdk` 是 WebPod 的 JavaScript API，由纯 ES 模块组成，没有运行时依赖。
+
+```ts
+import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
+```
+
+| 入口 | |
+|---|---|
+| `@webpodjs/sdk` | 下文的全部内容 |
+| `@webpodjs/sdk/testing` | `createMemoryBackend()`：无需引擎即可使用 API，用于测试 |
+| `dist/coi-serviceworker.js` | 补充隔离响应头的 service worker（`ensureCrossOriginIsolation`） |
+| `dist/preview-serviceworker.js` | 在应用的源上提供预览的 service worker |
+| `dist/preview-relay.html`、`preview-relay.js` | 预览源的文件 |
+| `dist/exec-frame.html` | 执行源的页面 |
+
+## `Pod`
+
+### `Pod.boot(options?)`
+
+`static boot(options?: BootOptions): Promise<Pod>`
+
+启动一个 pod，在其客户机代理程序响应（并挂载好共享工作区）后 resolve。没有 `engine` 或 `backend` 时以 `ENGINE_UNAVAILABLE` reject。在 Vite 应用中，`virtual:webpod` 的 `bootPod()` 会替你调用它（[Vite 插件](/zh-cn/docs/reference/vite-plugin/#bootpodoptions)）。
+
+### `BootOptions`
+
+| 选项 | 类型 | 默认值 | |
+|---|---|---|---|
+| `engine` | `EngineOptions` | | 引擎构建及其 Worker（见下文） |
+| `memory` | `string \| number` | `"512MiB"`（未指定时取启动快照的值） | 客户机内存：`"256MiB"`、`"1GiB"` 或字节数 |
+| `cpus` | `number` | 1 | vCPU 数；大于 1 时需要跨源隔离 |
+| `persist` | `string` | | 持久化卷的名称；也用作 pod CA 的键（指纹保持稳定） |
+| `image` | `string` | `"webpod/base"` | 记录在 `pod.config` 中的镜像名 |
+| `isolation` | `"auto" \| "require"` | `"auto"` | `"require"` 在没有跨源隔离时以 `UNSUPPORTED` 失败 |
+| `network` | `NetworkOptions` | | 客户机网络；需要 `engine.net` |
+| `hostExec` | `HostExecOptions` | 关闭 | 宿主进程（实验性） |
+| `executionOrigin` | `string \| false` | 无；有 `hostExec.node` 时为 `Pod.defaultExecutionOrigin` | 另一个站点上 `exec-frame.html` 的 URL：pod 在那里的隐藏 iframe 中运行。`false`：在当前页面中运行 |
+| `tools` | `ToolLock[]` | | pod 获得启动器的工具包，首次使用时下载 |
+| `outputBuffer` | `number` | 1 MiB | pod 中进程的默认 `SpawnOptions.outputBuffer` |
+| `backend` | `PodBackend \| (config) => PodBackend` | | 代替引擎的自定义后端 |
+
+### `EngineOptions`
+
+| 选项 | 默认值 | |
+|---|---|---|
+| `manifestUrl` | （必填） | 引擎构建的 `engine-manifest.json` 的 URL |
+| `fs` | | FS Worker：`() => fsWorker(url, init)`（工厂函数：引擎在它打开卷的同时启动，启动快照失败时可回退到冷启动），或已 await 的附件 |
+| `net` | | net Worker：`netWorker(url, options?)`；同时提供预览和 `pod.fetch` |
+| `bootSnapshot` | | 已发布启动快照（`<image>/boot/`）的 URL，由新 pod 恢复；需要以工厂函数形式提供 `fs` |
+| `snapshot`、`snapshotFallback` | | 恢复内存快照（`pod.backend.snapshotMemory(name)`）；除非 `snapshotFallback: false`，否则失败时回退到冷启动 |
+| `cmdline` | 启动快照的值 | 额外的内核命令行 |
+| `freezePaths` | `["/data"]` | 磁盘快照期间冻结的文件系统 |
+| `caCertificate` | net Worker 的 pod CA | 安装到客户机信任库中的 CA 证书（PEM） |
+| `onLog(level, text)` | 警告输出到控制台 | 引擎和 Worker 的日志 |
+| `onConsole(bytes)` | | 客户机控制台从第一个字节起的输出 |
+| `engineTimeoutMs` | 60000 | 直到引擎报告其通道为止（可见时间，从引擎下载完成后开始计） |
+| `bootTimeoutMs` | 120000 | 从通道就绪到代理程序打招呼（下载仍有进展时会继续等待） |
+| `downloadStallMs` | 30000 | 启动所等待的下载允许没有进展的最长时间 |
+| `agentRestarts` | 3 | 一分钟内代理程序重启多少次之后 pod 仍继续运行 |
+| `tbSize` | 256；手机、平板和内存 ≤ 4 GB 的设备为 128 | TCG 翻译缓冲区，MiB |
+| `prepare` | `true` | 在 FS Worker 打开卷的同时启动引擎 |
+| `prepared` | | 用 `PodHost.prepare({ manifestUrl, memoryBytes })` 提前启动的引擎 |
+| `pumps` | `"worker"` | 控制台、代理程序和 QMP 环形缓冲区在哪里泵送（`"main"`：页面主线程） |
+| `mounts` | | 由其他 `PodFs` 实现提供的 `pod.fs` 子树 |
+| `blocks` | | 额外的块设备 |
+
+使用 `executionOrigin` 时，`engine.fs` 和 `engine.net` 以数据形式给出：`{ url, init, options }` 和 `{ url, options }`，并且只有 `onLog`、`onConsole`、各 Worker 的 `options.onLog` 以及 `network.relay.getToken` 可以是函数（[执行源](/zh-cn/docs/guides/execution-origin/)）。
+
+### `fsWorker(url, init, options?)` 与 `netWorker(url, options?)`
+
+`fsWorker` 启动 FS Worker（`@webpodjs/fs-worker` 的 `dist/worker.js`），并以其附件 resolve。主要的 `init` 字段：
+
+| 字段 | |
+|---|---|
+| `podId` | pod 在 OPFS 中的存储名 |
+| `imageUrl`、`manifestUrl` | 镜像的 `root.erofs` 和 `root.erofs.wpim`（旁边的 `.wpz` 和 `.prefetch.json` 按名称自动查找） |
+| `dataSize` | 数据盘大小（字节） |
+| `workspace` | `{}` 表示共享的 `/workspace`（`mountPoint`、`localPaths`（默认 `["node_modules"]`）、`packs`），或 `false` |
+| `restore` | 提供服务前要恢复的快照 |
+| `shares` | 宿主共享（`node-fast` 为 `["webpod-home", "webpod-tmp"]`） |
+| `dataBackend` | `"auto"`（默认）、`"opfs"`、`"idb"` 或 `"memory"` |
+
+完整列表见 [`packages/fs-worker/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/fs-worker/README.md)。`netWorker` 返回 net Worker（`@webpodjs/net-worker` 的 `dist/worker.js`）的附件；它的选项有 `network`、`onLog` 和 `caKey`（[`packages/net-worker/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/net-worker/README.md)）。
+
+### 静态属性
+
+| | |
+|---|---|
+| `Pod.defaultExecutionOrigin` | 带 `hostExec.node` 但没有 `executionOrigin` 的 pod 在哪里运行：`DEFAULT_EXECUTION_ORIGIN`，即 `https://webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html`。可设置为你自己的执行源，或 `false` 表示在页面中运行 |
+| `Pod.defaultPreviewRelay` | 没有 `relay` 时 `pod.net.expose` 在哪里显示预览：`DEFAULT_PREVIEW_RELAY`，即 `https://{id}.webpodsandbox.top/v<VERSION>/preview-relay.html`。可设置为你自己的预览源，或 `false` 表示使用应用的源 |
+
+未发布的 SDK 构建（`VERSION` 为 `0.0.0`）默认在应用的源上显示预览。
+
+### 实例成员
+
+| 成员 | |
+|---|---|
+| `pod.id` | 该 pod 的随机 id，用于预览 URL |
+| `pod.config` | `{ image, memoryBytes, cpus, persist, mode }` |
+| `pod.mode` | `"iso"`（跨源隔离）或 `"noiso"` |
+| `pod.spawn(command, args?, options?)` | 启动一个进程：`PodProcess` |
+| `pod.exec(command, args?, options?)` | 运行一个进程直到结束：`Promise<ExecResult>` |
+| `pod.fs` | 客户机文件系统：`PodFs` |
+| `pod.net.expose(port, options?)` | 显示客户机端口的 URL，用于 iframe |
+| `pod.net.connect(port)` | 到客户机端口的原始 TCP 连接：`{ readable, writable, abort() }`；无程序监听时为 `ECONNREFUSED` |
+| `pod.fetch(input, init?)` | 对 pod 中的服务器调用 `fetch()`（`http://localhost:PORT/...`） |
+| `pod.snapshot(name, meta?)` | 拍摄磁盘快照：`Promise<SnapshotInfo>` |
+| `pod.snapshots` | `PodSnapshots` |
+| `pod.tools` | `PodTools`（wpm） |
+| `pod.hostExec` | `PodHostExec` |
+| `pod.console` | 客户机控制台：`{ readable, writable }` 字节流 |
+| `pod.on("agent-restart", listener)` | 客户机代理程序开始了新会话；返回取消订阅的函数 |
+| `pod.backend` | pod 运行所基于的后端（引擎后端，或执行源中的 `RemoteBackend`） |
+| `pod.disposed` | 是否已调用 `dispose()` |
+| `pod.dispose()` | 停止 pod；存储写回后 resolve。之后的调用以 `DISPOSED` 失败 |
+
+## 进程
+
+### `SpawnOptions`
+
+| 选项 | |
+|---|---|
+| `cwd` | 工作目录 |
+| `env` | 合并到镜像的默认环境之上 |
+| `pty` | `true`（80×24）或 `{ cols, rows }`：分配 PTY；stderr 合并到 stdout，除非 `env` 中已有，`TERM` 为 `xterm-256color` |
+| `user` | `uid[:gid]` 或 `name[:group]`；默认为镜像的用户 |
+| `stdin` | `ReadableStream<Uint8Array> \| Uint8Array \| string`，写入后关闭；不提供时 `process.stdin` 可写 |
+| `outputBuffer` | 没有程序读取时每个输出流保留的字节数（默认 1 MiB；`Infinity` 表示不丢弃） |
+
+### `ExecOptions`
+
+在 `SpawnOptions` 的基础上增加：
+
+| 选项 | |
+|---|---|
+| `maxBuffer` | stdout 和 stderr 各自最多收集的字节数（默认 16 MiB）：超过后进程被杀死，`exec` 以 `ENOBUFS` reject |
+| `truncate` | `"tail"`：超过 `maxBuffer` 后保留最后的字节，进程继续运行 |
+
+### `PodProcess`
+
+```ts
+interface PodProcess {
+  readonly pid: Promise<number>;
+  readonly stdin: WritableStream<Uint8Array>;
+  readonly stdout: ReadableStream<Uint8Array>;
+  readonly stderr: ReadableStream<Uint8Array>; // 使用 PTY 时为空
+  readonly exit: Promise<ExitStatus>;          // 进程无法启动时 reject
+  readonly dropped: { stdout: number; stderr: number };
+  readonly runner?: "guest" | "host";
+  kill(signal?: Signal): Promise<void>;        // 默认 SIGTERM
+  resize(size: { cols: number; rows: number }): Promise<void>;
+}
+
+interface ExitStatus { code: number | null; signal: Signal | null; dropped?: { stdout: number; stderr: number } }
+interface ExecResult extends ExitStatus { stdout: string; stderr: string }
+
+type Signal = "SIGHUP" | "SIGINT" | "SIGQUIT" | "SIGKILL" | "SIGUSR1" | "SIGUSR2" | "SIGTERM"
+  | "SIGCONT" | "SIGSTOP" | "SIGTSTP" | "SIGWINCH";
+```
+
+`SIGNAL_NUMBERS` 把每个信号映射到它的编号。
+
+## 文件：`PodFs`
+
+路径都是客户机中的绝对路径。
+
+```ts
+interface PodFs {
+  readFile(path: string): Promise<Uint8Array>;
+  readFile(path: string, encoding: "utf8"): Promise<string>;
+  createReadStream(path: string): ReadableStream<Uint8Array>;
+  writeFile(path: string, data: Uint8Array | string | ReadableStream<Uint8Array>,
+            options?: { mode?: number; durable?: boolean }): Promise<void>; // durable：默认 true
+  readdir(path: string): Promise<{ name: string; type: FileType }[]>;
+  mkdir(path: string, options?: { recursive?: boolean; mode?: number }): Promise<void>;
+  rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
+  stat(path: string): Promise<Stat>;  // 跟随符号链接
+  lstat(path: string): Promise<Stat>;
+  rename(from: string, to: string): Promise<void>;
+  chmod(path: string, mode: number): Promise<void>;
+  symlink(target: string, path: string): Promise<void>;
+  readlink(path: string): Promise<string>;
+  watch(path: string, listener: (events: FsEvent[]) => void, options?: { recursive?: boolean }): Promise<{ close(): Promise<void> }>;
+  sync?(): Promise<void>; // 之前写入的一切都已落盘
+}
+
+type FileType = "file" | "dir" | "symlink" | "other";
+interface Stat { type: FileType; size: number; mode: number; mtime: number } // mtime：自纪元起的毫秒数
+interface FsEvent { type: "create" | "modify" | "delete" | "overflow"; path: string }
+```
+
+### `exportTar(fs, path)` 与 `importTar(fs, tar, path)`
+
+`exportTar(fs: PodFs, path: string): ReadableStream<Uint8Array>` 以流的形式输出一棵目录树的 tar 归档；`importTar(fs: PodFs, tar: Blob | ReadableStream<Uint8Array> | Uint8Array, path: string): Promise<TarImportResult>` 解开一个归档（`{ files, dirs, symlinks, skipped }`）。见[文件与快照](/zh-cn/docs/guides/files/#tar-导入与导出)。
+
+## 网络
+
+### `ExposeOptions`
+
+`pod.net.expose(port, options?)`：
+
+| 选项 | 默认值 | |
+|---|---|---|
+| `relay` | `Pod.defaultPreviewRelay` | 预览源的 `preview-relay.html` 的 URL（其中带 `{id}`：每个预览一个源），或 `false` 表示使用应用的源 |
+| `startRetry` | 20 | 在这段秒数内，返回 502、503 或 504 的导航请求会被重试；`false` 或 0：不重试 |
+| `serviceWorker` | `"./preview-serviceworker.js"` | `relay: false` 时：预览 service worker 的 URL |
+| `scope` | worker 所在目录 | `relay: false` 时：它的注册作用域 |
+
+### `NetworkOptions`
+
+| 选项 | |
+|---|---|
+| `mode` | `"browser"`（默认）：HTTP(S) 通过 `fetch()`，WebSocket 通过浏览器。`"none"`：除非有路由允许，否则没有出站流量 |
+| `corsProxy` | `string \| { url, token? }`：WebPod CORS 代理，用于 `via: "cors-proxy"` 的路由 |
+| `relay` | `{ url, token?, getToken? }`：L4 中继；原始 TCP 默认经过它。每个连接都会调用 `getToken()` |
+| `dns` | `{ upstream? }`（有中继时默认 `"9.9.9.9:53"`）或 `false`：通过中继查询 A 和 AAAA 以外的 DNS 记录 |
+| `routes` | `NetworkRoute[]`：第一条匹配的生效，优先于默认规则 |
+| `lan` | `string \| { name, allow? }`：与页面中同名的其他 pod 组成局域网 |
+| `hostname` | 该 pod 在局域网中的名称（默认：持久化卷的名称，否则为 `pod-<n>`） |
+| `mtu` | 链路 MTU（默认 65520，与引擎一致） |
+
+```ts
+interface NetworkRoute {
+  host?: string;                       // "example.com"、"*.pypi.org"、"10.0.0.0/8" 或 "*"（默认）
+  ports?: number | [number, number];   // 单个端口或闭区间
+  protocol?: "http" | "tls" | "websocket" | "tcp" | "udp";
+  via: "fetch" | "websocket" | "cors-proxy" | "relay" | "deny";
+  stripHeaders?: "non-safelisted";     // 配合 via "fetch"：只发送 CORS 安全列表中的请求头
+}
+```
+
+你的路由之后的默认规则：公共 npm 和 PyPI 仓库通过 `fetch` 并使用 `stripHeaders: "non-safelisted"`，HTTP 和 TLS 通过 `fetch`，WebSocket 通过 `websocket`，TCP 和 UDP 通过中继，没有中继时拒绝。见[网络](/zh-cn/docs/guides/networking/)。
+
+## 快照
+
+```ts
+interface PodSnapshots {
+  take(name: string, meta?: Record<string, unknown>): Promise<SnapshotInfo>;
+  list(): Promise<SnapshotInfo[]>;
+  delete(name: string): Promise<boolean>;
+  export(name: string): Promise<File>;
+  import(file: Blob, name?: string): Promise<SnapshotInfo>;
+}
+interface SnapshotInfo { name: string; created: number; volumes: Record<string, string>; meta: Record<string, unknown> }
+```
+
+用 `fsWorker(url, { ...init, restore: name })`（`bootPod({ fs: { restore: name } })`）启动即可恢复快照。在没有 FS Worker 的后端上，`pod.snapshots` 会抛出 `UNSUPPORTED`。
+
+## 工具：`PodTools`
+
+`pod.tools` 在 pod 中运行 `wpm`（`node` 和 `node-fast` 镜像）。见[工具包](/zh-cn/docs/guides/tools/)。
+
+| 方法 | |
+|---|---|
+| `install(specs?, options?)` | 安装包（`"git"`、`"git@2.52.0-wp.1"`，或按完整性校验的 `ToolLock`）；不传时安装最近的 `.webpod/tools.json` 所固定的版本。`Promise<ToolPackage[]>` |
+| `register(locks, options?)` | 为锁定的包创建启动器，首次使用时下载 |
+| `list()` | `Promise<ToolPackage[]>` |
+| `remove(names)` | 删除包（名称、命令或 `name@version`） |
+| `which(command, options?)` | 某个命令在 `options.cwd` 中实际运行什么：`ToolCommand`，或 `null` |
+
+`ToolOptions`：`cwd`（默认 `/workspace`）、`save`（固定到 `.webpod/tools.json` 中）、`force`（接管其他包拥有的命令）。`ToolLock` 为 `{ name, version, integrity, commands, low? }`；`ToolPackage` 为 `{ name, version, integrity, abi, commands, default, size, license?, source?, lazy? }`。
+
+## 宿主进程：`HostExecOptions` 与 `pod.hostExec`
+
+| 选项 | 默认值 | |
+|---|---|---|
+| `node` | `false` | 以宿主方式运行 `node`、`npm` 和 `npx` |
+| `workerUrl` | 执行源的 `host-exec/worker.js` | @webpodjs/host-exec 的 `dist/worker.js`；在页面中运行时必填 |
+| `tree` | `workerUrl` 旁边的 `tree.bin` | npm 的只读目录树（`webpod-npm-tree-<version>.bin`），URL 或 `ArrayBuffer`；没有它时 node 可以运行，npm 不行 |
+| `pool`、`poolBurst` | 1、3 | 预先启动好、随时可用的 Worker 数 |
+| `maxProcesses` | 8（受限设备为 6） | 同时存活的宿主进程数 |
+| `maxThreads` | `maxProcesses` 的两倍 | 同时存活的 `worker_threads` 线程数 |
+| `memoryBudgetMB` | 2048（受限设备为 768） | 声明了内存需求的进程（工具包）可用的宿主内存 |
+| `env`、`uid`、`gid`、`commands`、`execPath` | | 环境变量、身份、作为宿主 node 运行的命令（默认 `node`、`npm`、`npx`）、镜像中 node 的路径 |
+| `onLog(level, text)` | | host-exec 的日志 |
+
+`pod.hostExec`：
+
+```ts
+interface PodHostExec {
+  readonly status: { node: "on" | "off" | "unavailable"; reason?: string; runners: "node"[] };
+  enabled: boolean; // false：此后启动的进程在客户机中运行
+  on(event: "fallback", listener: (e: { pid: number | null; argv: string[]; reason: string; rerun: boolean }) => void): () => void;
+}
+```
+
+见[宿主进程](/zh-cn/docs/guides/host-exec/)。
+
+## 隔离与特性
+
+| 函数 | |
+|---|---|
+| `detectFeatures()` | `Promise<Features>`：`secureContext`、`crossOriginIsolated`、`sharedArrayBuffer`、`atomicsWaitAsync`、`wasmThreads`、`memory64`、`jspi`、`serviceWorker`、`opfs`、`opfsSyncAccessHandle`、`webLocks`、`compressionStreams` |
+| `ensureCrossOriginIsolation({ serviceWorkerUrl, coep? })` | 页面未隔离时注册 `coi-serviceworker.js` 并重新加载一次：`{ isolated: true, via: "headers" \| "service-worker" }` 或 `{ isolated: false, reason }` |
+
+## 错误：`WebPodError`
+
+错误都是 `WebPodError`，其 `name` 为 `"WebPodError"`，带有 `code`，消息以该错误码开头。
+
+```ts
+try {
+  await pod.fs.readFile("/nope");
+} catch (e) {
+  if (e instanceof WebPodError && e.code === "ENOENT") { /* ... */ }
+}
+```
+
+| 错误码 | |
+|---|---|
+| `ENOENT`、`EEXIST`、`ENOTDIR`、`EISDIR`、`ENOTEMPTY`、`EACCES`、`EPERM`、`EXDEV`、`EBUSY`、`EIO` | 文件系统错误，含义同 POSIX |
+| `EINVAL` | 无效的参数或选项 |
+| `ENOSPC` | 源的存储已满 |
+| `ENOBUFS` | `pod.exec` 超过 `maxBuffer` |
+| `ECONNREFUSED`、`ECONNRESET` | `pod.net.connect`、`pod.fetch`：没有程序监听，或连接中断 |
+| `ABORTED` | 操作被中止 |
+| `SPAWN_FAILED` | 进程无法启动 |
+| `PROTOCOL` | SDK 与代理程序或 Worker 之间出现意外消息 |
+| `ENGINE_UNAVAILABLE` | 未配置引擎，或引擎或执行源的 frame 没有响应 |
+| `UNSUPPORTED` | 此处不可用（没有隔离、后端不支持、无法传递到执行源的选项） |
+| `DISPOSED` | pod 已被释放 |
+| `AGENT_RESTARTED` | 客户机代理程序开始了新会话（[进程](/zh-cn/docs/guides/processes/#代理程序重启)） |
+
+## 工具函数
+
+| 导出 | |
+|---|---|
+| `VERSION` | SDK 的版本 |
+| `parseSize(value)` | 把 `"1GiB"`、`"512MiB"` 或数字转换为字节数 |
+| `iterate(stream)`、`withAsyncIterator(stream)` | 对 `ReadableStream` 进行异步迭代，iOS 上同样可用 |
+| `WPM` | node 镜像中 wpm 的位置 |
+| `createMemoryBackend()`（`@webpodjs/sdk/testing`） | 用于测试的内存后端：`Pod.boot({ backend: createMemoryBackend() })` |
+
+### 底层 API
+
+`createEngineBackend`、`createAgentBackend`（基于任意字节流的客户机代理协议）、`createWorkspaceFs`、`createFsRouter`、`PodHost`、`PreparedEngine`、`DeviceWorker` 以及环形缓冲区相关类（`RingProducer`、`RingConsumer`、`createRing`、`waitReadable` 等）供自定义后端和设备 Worker 使用。它们的说明见 [`packages/sdk/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/sdk/README.md) 和设计文档。
