@@ -10,6 +10,7 @@ sidebar:
 
 | 版本 | |
 |---|---|
+| [0.3.3](/zh-cn/docs/release-notes/0-3-3/) | 对比 0.3.2（最新版本） |
 | [0.3.2](/zh-cn/docs/release-notes/0-3-2/) | 对比 0.3.1 |
 | [0.3.1](/zh-cn/docs/release-notes/0-3-1/) | 对比 0.3.0 |
 | [0.3.0](/zh-cn/docs/release-notes/0-3-0/) | 对比 0.2.7；从 0.2.x 升级：[升级到 0.3](/zh-cn/docs/resources/upgrade-0-3/) |
