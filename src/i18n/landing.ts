@@ -18,9 +18,9 @@ export const packages = [
   "@webpodjs/sdk",
   "@webpodjs/react",
   "@webpodjs/vite-plugin",
-  "@webpodjs/host-exec",
   "@webpodjs/fs-worker",
   "@webpodjs/net-worker",
+  "@webpodjs/abi",
 ];
 
 const en = {

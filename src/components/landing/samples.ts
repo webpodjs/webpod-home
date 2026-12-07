@@ -5,15 +5,17 @@ export const react = `import "@xterm/xterm/css/xterm.css";
 import { bootPod, preview } from "virtual:webpod";
 import { PodPreview, PodProvider, PodTerminal } from "@webpodjs/react";
 
-const server =
-  "require('http').createServer((req, res) => res.end('Hello from webpod!')).listen(3000)";
+const server = \`require("http")
+  .createServer((req, res) => res.end("Hello from webpod!"))
+  .listen(3000);\`;
 
 export default function App() {
   return (
     <PodProvider
       boot={async () => {
         const pod = await bootPod({ image: "node", id: "quickstart" });
-        pod.spawn("node", ["-e", server]);
+        await pod.fs.writeFile("/workspace/server.js", server);
+        pod.spawn("node", ["/workspace/server.js"]);
         return pod;
       }}
       preview={preview}
