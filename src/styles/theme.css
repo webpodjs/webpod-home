@@ -1,0 +1,29 @@
+/* Shared brand colors for the docs (Starlight) and the landing page. */
+:root {
+  --sl-color-accent-low: #e4defe;
+  --sl-color-accent: #6a4cf0;
+  --sl-color-accent-high: #2d1a8c;
+  --sl-color-white: #17181c;
+  --sl-color-gray-1: #24262d;
+  --sl-color-gray-2: #353841;
+  --sl-color-gray-3: #545862;
+  --sl-color-gray-4: #888c96;
+  --sl-color-gray-5: #c0c3ca;
+  --sl-color-gray-6: #eceef2;
+  --sl-color-gray-7: #f6f7f9;
+  --sl-color-black: #ffffff;
+}
+
+:root[data-theme="dark"] {
+  --sl-color-accent-low: #241a5c;
+  --sl-color-accent: #8b74ff;
+  --sl-color-accent-high: #d6ceff;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #eceef2;
+  --sl-color-gray-2: #c0c3ca;
+  --sl-color-gray-3: #888c96;
+  --sl-color-gray-4: #545862;
+  --sl-color-gray-5: #353841;
+  --sl-color-gray-6: #24262d;
+  --sl-color-black: #121317;
+}
