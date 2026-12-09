@@ -40,6 +40,8 @@ npm run build
 npx wrangler deploy
 ```
 
+**Domains and routes** are set in the dashboard, not in `wrangler.toml` (a deploy leaves them as they are). The `webpodjs.com` zone also has a wildcard route `*.webpodjs.com/*` to another Worker (WebCode's CDN), which takes any host of the zone without a more specific route: keep the route `www.webpodjs.com/*` → `webpod-home`, and give a new subdomain of this site a record or route of its own.
+
 **Cloudflare Pages** works too (Workers & Pages → Create → Pages → Connect to Git): framework preset Astro, build command `npm run build`, build output directory `dist`; Pages skips this `wrangler.toml`, which is a Worker's.
 
 Both take the Node.js version from `.node-version`.
