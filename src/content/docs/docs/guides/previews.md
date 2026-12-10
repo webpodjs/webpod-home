@@ -28,6 +28,8 @@ In React, `<PodPreview port={5173} />` waits until the port accepts connections 
 
 `expose` serves an unexposed port again at the same URL; `pod.dispose()` withdraws every preview of the pod.
 
+`pod.fetch("https://localhost:PORT/...")` sends the same request, plaintext as all the page's connections are: a host process's TLS server takes it, a TLS server in the guest does not.
+
 ### Listening ports
 
 To list the ports the pod's processes listen on, and to hear when one opens or closes (for an IDE's port forwarding), use `pod.net.listening()` and `pod.net.on("listen" | "close")`:
@@ -40,8 +42,6 @@ const open = await pod.net.listening(); // [{ port: 5173, address: "::", runner:
 ```
 
 Host processes' ports are always reported. The guest's need an agent that watches its listeners (images with `listen-watch`, from 0.4), which it does only while something listens to these events. A host process's port that the agent holds in the guest is reported once, as the host's.
-
-`pod.fetch("https://localhost:PORT/...")` sends the same request, plaintext as all the page's connections are: a host process's TLS server takes it, a TLS server in the guest does not.
 
 ### What the preview service worker does
 

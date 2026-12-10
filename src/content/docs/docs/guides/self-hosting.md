@@ -19,8 +19,8 @@ You may want your own copies: to control availability, to keep everything on you
 ```js
 import { Pod } from "@webpodjs/sdk";
 
-Pod.defaultExecutionOrigin = "https://exec.example-sandbox.net/webpod/v0.3.2/sdk/exec-frame.html";
-Pod.defaultPreviewRelay = "https://{id}.preview.example-usercontent.com/v0.3.2/preview-relay.html";
+Pod.defaultExecutionOrigin = "https://exec.example-sandbox.net/webpod/v0.5.0/sdk/exec-frame.html";
+Pod.defaultPreviewRelay = "https://{id}.preview.example-usercontent.com/v0.5.0/preview-relay.html";
 ```
 
 or pass `executionOrigin` to `Pod.boot` and `relay` to `pod.net.expose` (the Vite plugin's `executionOrigin` and `previewOrigin` options do it for `bootPod` and `preview`). Either should be on **another site** than the app: another registrable domain, not a subdomain of the app's.
@@ -32,15 +32,15 @@ webpodjs/webpod-exec is a Cloudflare Worker with static assets and an R2 bucket.
 | Path | What | Where |
 |---|---|---|
 | `sdk/` | `@webpodjs/sdk`'s `dist` (`exec-frame.html`) and `webpod-exec.json` | static assets |
-| `engine/` | the engine's runtime files | static assets |
-| `fs-worker/`, `net-worker/`, `host-exec/` | the Workers' `dist` (Workers are same-origin with their page), npm's tree as `host-exec/tree.bin` | static assets |
+| `engine/` | the engine's runtime files (from 0.5 with the guest package's gzip copy) | static assets |
+| `fs-worker/`, `net-worker/`, `host-exec/` | the Workers' `dist` (Workers are same-origin with their page), npm's tree as `host-exec/tree.bin` and its gzip copy `tree.bin.gz` | static assets |
 | `images/<name>/` | the built-in images with their boot snapshots | R2, through the Worker (Range requests) |
 
-Every response has `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: cross-origin`; each version's frame page and Worker scripts get the Content Security Policy that version's Vite plugin gives an execution origin.
+Every response has `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: cross-origin`, and every static file `Document-Isolation-Policy: isolate-and-require-corp` (for every version: Chromium then isolates the frame under any page); each version's frame page and Worker scripts get the Content Security Policy that version's Vite plugin gives an execution origin. A version's files never change under its directory: they are served with `Cache-Control: public, max-age=31536000, immutable`.
 
 To deploy your own: use the repository's **Deploy to Cloudflare** button (it creates the R2 bucket too), or connect the repository in Cloudflare Workers Builds with build command `npm run build` and deploy command `npm run deploy`. The build downloads every version listed in `versions` from the GitHub releases (each file checked against its release's `SHA256SUMS`); the deploy uploads the images of new versions to R2 and runs `wrangler deploy`. Its README has the details, including local testing with `wrangler dev`.
 
-To host an execution origin of your app's own instead (on any static host), build it with the Vite plugin (`executionOrigin: { url, hosts }` writes `dist-exec/`) and serve it with the headers listed in [Execution origin](/docs/guides/execution-origin/#hosting-it).
+To host an execution origin of your app's own instead (on any static host), build it with the Vite plugin (`executionOrigin: { url, hosts }` writes `dist-exec/`, its files under `webpod/v<version>/` as on webpodexec.top) and serve it with the headers listed in [Execution origin](/docs/guides/execution-origin/#hosting-it). The two layouts are the same, so `bootPod({ executionOrigin: "https://<host>/webpod/v<version>/sdk/exec-frame.html" })` boots in either.
 
 ## Preview origins like webpodsandbox.top
 
@@ -58,7 +58,7 @@ A preview origin of your app's own on any static host is what the Vite plugin's 
 
 ## Relay and CORS proxy
 
-The L4 relay and the CORS proxy have no shared deployment: run your own, on Cloudflare (`edge/cloudflare` in webpodjs/webpod: both, without UDP) or self-hosted (`webpod-relay`, with TCP and UDP, and `webpod-cors-proxy`). Both take tokens that your backend issues for the users it has authenticated. See [Networking](/docs/guides/networking/#cors-proxy-and-relay).
+The L4 relay and the CORS proxy have no shared deployment: run your own, on Cloudflare ([webpodjs/webpod-edge](https://github.com/webpodjs/webpod-edge), with its Deploy to Cloudflare button: both, without UDP) or self-hosted (`webpod-relay`, with TCP and UDP, and `webpod-cors-proxy`). Both take tokens that your backend issues for the users it has authenticated. See [Networking](/docs/guides/networking/#cors-proxy-and-relay).
 
 ## Deploying a new version
 

@@ -64,7 +64,7 @@ import webpod from "@webpodjs/vite-plugin";
 | `bootPod(options?)` | 启动插件某个镜像的 pod：`Promise<Pod>` |
 | `preview` | `pod.net.expose(port, preview)` 和 `<PodProvider preview>` 的选项 |
 | `registerPreview()` | 注册预览 service worker 并等待其激活（`bootPod` 会调用它；使用预览源时为 `null`） |
-| `images` | 插件中按名称的镜像：`{ imageUrl, manifestUrl, boot? }` |
+| `images` | 插件中按名称的镜像：`{ imageUrl, manifestUrl, boot?, bootVariants? }`（`bootVariants`：其他客户机内存下的启动快照） |
 | `urls` | `{ engineManifest, fsWorker, netWorker, hostExec, hostExecTree, serviceWorker }` |
 | `base` | 资源的 URL 前缀，例如 `"/webpod/v0.5.0/"` |
 | `devRelay` | `vite dev` 中配置了插件的 `devRelay` 时为 `{ url, getToken }`，否则为 `null` |
@@ -80,12 +80,15 @@ import webpod from "@webpodjs/vite-plugin";
 | `cpus` | 启动快照的值，否则为 1 | vCPU 数 |
 | `dataSize` | 2 GiB | 数据盘大小，字节 |
 | `cmdline` | 启动快照的值（`init_on_free=1`），否则无 | 额外的内核参数 |
-| `boot` | 镜像的 `boot/` | 新 pod 使用的启动快照 URL；`false` 表示不使用 |
+| `boot` | 镜像的 `boot/` 及其变体（`boot-<ram>/`） | 新 pod 使用的启动快照 URL，也可以是多个；`false` 表示不使用 |
+| `bootSnapshotResume` | `"first"` | `"always"`：每次启动都恢复启动快照（[启动 pod](/zh-cn/docs/guides/booting/#启动快照)） |
 | `workspace` | `true` | 共享的 `/workspace`；`false` 表示不使用 |
 | `network` | 开启客户机网络 | `NetworkOptions`；`false` 表示无网络 |
 | `fs` | | 额外的 FS Worker 初始化字段（`restore`、`workspace` 等） |
 | `preview` | `true` | 启动前注册预览 service worker |
 | `hostExec` | | `HostExecOptions`；会自动填入插件的 Worker 和目录树，并共享整个 `/workspace` |
 | `tools` | 镜像 `build.json` 中的 `tools` | pod 获得启动器的工具包 |
-| `executionOrigin` | 插件的设置 | `false`：在当前页面中启动 |
-| `onLog`、`onConsole` | 警告和错误输出到控制台 | 引擎和 Worker 的日志；客户机控制台的字节 |
+| `executionOrigin` | 插件的设置 | `false`：在当前页面中启动；一个 URL（`https://<host>/webpod/v<version>/sdk/exec-frame.html`）：在相同文件的那份部署中启动 |
+| `waitFor` | `"guest"` | `"host"`：工作区和宿主进程就绪后即返回，客户机继续启动（`pod.ready.guest`）；`"workspace"`：工作区就绪后即返回，宿主进程继续启动（`pod.ready.host`） |
+| `ephemeral` | | 即 `Pod.boot` 的选项：不保留 pod 的任何内容；此时 `id` 不对应任何存储 |
+| `onLog`、`onConsole` | 警告和错误输出到控制台 | 引擎、FS 和 net Worker 以及 host-exec 的日志（`hostExec.onLog` 会改为接收 host-exec 的日志）；客户机控制台的字节 |

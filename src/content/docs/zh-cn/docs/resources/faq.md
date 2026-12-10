@@ -37,11 +37,12 @@ sidebar:
 
 - `no engine configured`：请给 `Pod.boot` 传入 `engine.manifestUrl`，或使用 Vite 插件的 `bootPod`。
 - 使用宿主进程时，pod 运行在该 SDK 版本对应的默认执行源 `webpodexec.top` 中。只有在某个版本部署后，那里才会提供该版本；未发布的 SDK（`0.0.0`）没有对应的执行源。请使用 Vite 插件的 `executionOrigin`（在 `vite dev` 中设为 `true`）、你自己的执行源，或对你信任的代码使用 `executionOrigin: false`。
-- 执行源的 frame 停止响应（崩溃、内存耗尽）后，其中的 pod 会在 20 秒可见时间后失败。
+- 执行源的 frame 停止响应（崩溃、内存耗尽）后，其中的 pod 会在 20 秒（页面可见且应用主线程空闲的时间）后失败。
+- 0.5 之前部署的执行源不支持 `waitFor: "workspace"`、`Pod.listStorage` 和 `Pod.deleteStorage`：它们会以 `UNSUPPORTED` 失败。
 
 ### 首次启动要约 20 秒
 
-pod 进行了冷启动，而没有恢复镜像的启动快照。请检查引擎和镜像是否来自同一个版本（webpod-images 的 `images.json` 列出了每个快照所绑定的引擎）、镜像目录中是否有 `boot/`，以及 pod 的配置是否与快照一致（内存、内核命令行、设备、`/workspace`）。配置 `onLog` 后，SDK 会说明冷启动的原因。只有新 pod 才会恢复启动快照；已经有数据盘的 pod 会从数据盘启动。
+pod 进行了冷启动，而没有恢复镜像的启动快照。请检查引擎和镜像是否来自同一个版本（webpod-images 的 `images.json` 列出了每个快照所绑定的引擎）、镜像目录中是否有 `boot/`，以及 pod 的配置是否与快照一致（内存、内核命令行、设备、`/workspace`）。配置 `onLog` 后，SDK 会说明冷启动的原因。只有新 pod 才会恢复启动快照；已经有数据盘的 pod 会从数据盘启动，除非设置 `bootSnapshotResume: "always"`：它每次启动都会恢复快照，并丢弃客户机在共享目录之外所做的修改（[启动 pod](/zh-cn/docs/guides/booting/#启动快照)）。在慢速网络上，`waitFor: "workspace"` 或 `"host"` 能让应用在客户机就绪之前就使用工作区和宿主进程（[启动 pod](/zh-cn/docs/guides/booting/#客户机就绪之前)）。
 
 ### 客户机中的请求因网络或 CORS 错误而失败
 
@@ -73,9 +74,17 @@ pod 进行了冷启动，而没有恢复镜像的启动快照。请检查引擎�
 
 Safari 会在大约 7 秒后冻结后台标签页的 JavaScript；标签页再次可见时 pod 会继续运行。Chromium 和 Firefox 会让它持续运行。
 
+### `pod "..." is already open in another tab or worker`
+
+另一个页面持有该 pod 的存储：打开了同一个 pod 的标签页、被冻结的标签页，或者（在 iOS 上）0.4.4 之前的 SDK 留在往返缓存中的页面。启动会先最多等待 3 秒，以防那个页面正在释放它，之后以 `EIO` 失败，并说明是哪种情况。请关闭那个标签页或结束浏览器，然后重新加载。如果希望每个标签页各有一个 pod，请用 `ephemeral: true` 启动它（[浏览器支持与存储](/zh-cn/docs/guides/browser-support/#往返缓存中的页面)）。
+
+### 在 Safari 中项目的文件不见了
+
+当用户没有以第一方身份访问过跨站执行源所在的站点时，Safari 的跟踪防护会删除它的存储（默认的 `webpodexec.top` 对每个应用来说都是这样的站点），至多每小时一次。此后 pod 会以空的状态启动，`pod.backend.storage.lost` 会说明这一点：请告知用户。对于必须在 Safari 中持久保存的 pod，请使用同站的执行源，或在应用页面中运行 pod（[浏览器支持与存储](/zh-cn/docs/guides/browser-support/#浏览器清除的存储)、[执行源](/zh-cn/docs/guides/execution-origin/#执行源中的存储)）。
+
 ### 如何从一个全新的 pod 重新开始？
 
-用另一个 `id` 启动，或在浏览器中清除站点数据（这会删除该源的所有 pod）。若要回到某个已知状态，请拍摄快照并恢复它（[文件与快照](/zh-cn/docs/guides/files/#快照)）。
+删除它的存储（`Pod.deleteStorage(id)` 或 `pod.dispose({ deleteStorage: true })`），然后重新启动它；`Pod.listStorage()` 会列出有存储的 pod（[文件与快照](/zh-cn/docs/guides/files/#列出与删除-pod)）。如果 pod 不需要保留任何内容，请用 `ephemeral: true` 启动它。若要回到某个已知状态，请拍摄快照并恢复它（[文件与快照](/zh-cn/docs/guides/files/#快照)）。
 
 ## 更多帮助
 

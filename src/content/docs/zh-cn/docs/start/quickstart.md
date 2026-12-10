@@ -9,11 +9,11 @@ sidebar:
 
 ## 1. 获取组件（一次即可）
 
-从发布版获取（[部署](/zh-cn/docs/guides/deployment/#发布资产) 的“发布资产”一节）：引擎、node 镜像和 npm 包，它们都已预先构建并相互匹配（0.3.2 及以前，镜像位于同一个发布中；从下一个发布版起，镜像来自 webpodjs/webpod-images 同一版本的发布）。
+从发布版获取（[部署](/zh-cn/docs/guides/deployment/#发布资产) 的“发布资产”一节）：引擎、node 镜像和 npm 包，它们都已预先构建并相互匹配（镜像来自 webpodjs/webpod-images 同一版本的发布；0.3.2 及以前，镜像位于同一个发布中）。
 
 ```sh
-v=0.3.2; base=https://github.com/webpodjs/webpod/releases/download/v$v
-images=$base   # up to 0.3.2; later releases: https://github.com/webpodjs/webpod-images/releases/download/v$v
+v=0.5.0; base=https://github.com/webpodjs/webpod/releases/download/v$v
+images=https://github.com/webpodjs/webpod-images/releases/download/v$v   # up to 0.3.2: images=$base
 mkdir -p webpod/engine webpod/images/node && cd webpod
 curl -L "$base/webpod-engine-qemu-wasm-$v.tar.zst" | tar --zstd -x -C engine
 curl -L "$images/webpod-image-node-$v.tar.zst" | tar --zstd -x -C images/node
@@ -40,7 +40,7 @@ git clone https://github.com/webpodjs/webpod-images ../webpod-images
 
 ```sh
 npm create vite@latest my-pod -- --template react && cd my-pod
-npm install /path/to/webpod/webpodjs-*-0.3.2.tgz @xterm/xterm   # 或者你自己构建的包
+npm install /path/to/webpod/webpodjs-*-0.5.0.tgz @xterm/xterm   # 或者你自己构建的包
 ```
 
 ```js

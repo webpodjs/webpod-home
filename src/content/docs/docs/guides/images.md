@@ -24,6 +24,8 @@ pod.spawn("node", args, { env: { WEBPOD_NODE_FLAGS: "" } });
 
 The images have no `git`: install the WebAssembly build with `wpm install git` ([Tool packages](/docs/guides/tools/)).
 
+`node` and `node-fast` also carry a boot snapshot of a 384 MiB guest (`boot-384m/`), which phones and tablets take ([Booting](/docs/guides/booting/#boot-snapshots)). `node-fast` declares the host shares `webpod-home` and `webpod-tmp`, and from 0.5 `webpod-trees`, through which the guest sees host processes' read-only trees ([Host processes](/docs/guides/host-exec/)).
+
 ### What an image is made of
 
 | File | What |
@@ -35,6 +37,7 @@ The images have no `git`: install the WebAssembly build with `wpm install git` (
 | `image.json` | the OCI config for the agent: `{ env, workingDir, user, entrypoint, cmd }` |
 | `build.json` | digest, sizes, tool versions, host `shares`, `tools` |
 | `boot/` | optional boot snapshot: `boot.json`, `devstate.bin`, `ram.img` and `data.img` as their `.wpim` and `.wpz` |
+| `boot-<ram>m/` | optional boot snapshots of other guest RAMs, made as `boot/` (`boot-384m/`) |
 
 Builds are reproducible: `SOURCE_DATE_EPOCH` defaults to the image's `created` time and the file system UUID derives from the config digest.
 
@@ -58,7 +61,7 @@ cargo build --release -p webpod-build          # needs Rust; mkfs.erofs (erofs-u
 | `--creds user:pass` | registry credentials |
 | `--add DIR` | a host directory put on top of the image (root-owned) |
 | `--env KEY=VALUE` | a variable of the image's environment, over its OCI config's |
-| `--share webpod-home\|webpod-tmp` | declares a host share (host processes' `$HOME` and `/tmp`; `node-fast` has both) |
+| `--share webpod-home\|webpod-tmp\|webpod-trees` | declares a share: host processes' `$HOME` and `/tmp`, or (from 0.5) their read-only trees for the guest; `node-fast` has all three |
 | `--tools FILE` | a JSON list of `{ name, version, integrity, commands }`: tool packages the image's pods get launchers for |
 | `--chunk-size BYTES`, `--compress ...`, `--mkfs PATH`, `--keep-tar` | build tuning |
 
@@ -74,7 +77,7 @@ webpod-build snapshot images/my-image --engine /path/to/webpod/engine
 
 writes `images/my-image/boot/`: a snapshot of the pod booted with its agent ready, made with native QEMU 8.2 (`qemu-system-x86_64`) on the engine's own command line, and checked by resuming it once. A new pod of the image then resumes it instead of booting Linux. Its defaults (`--ram 1024`, `--data 2048`, a NIC, a `/workspace`) are `bootPod`'s, so its pods match the snapshot; `--no-net` is for pods without guest networking, `--cmdline` adds kernel arguments (default `init_on_free=1`), and `--warmup CMD` runs a command before the snapshot and keeps the page cache it filled (the `node` image uses `node -e 0`: node's first start after a resume then takes 6 s instead of 11).
 
-A boot snapshot matches only that engine build and that machine: make it again with each new engine. With the built-in images, the webpod-images build does it (`ENGINE=/path/to/engine-dist sh build.sh`).
+A boot snapshot matches only that engine build and that machine: make it again with each new engine. With the built-in images, the webpod-images build does it (`ENGINE=/path/to/engine-dist sh build.sh`). For a variant of another guest RAM, run `snapshot` with `--ram` (384, say) and move the `boot/` it writes to `boot-384m/`, as webpod-images' build does for an image's `boot-variants`; pass both to the pod (`boot: [".../boot/", ".../boot-384m/"]`).
 
 ## Hosting images
 

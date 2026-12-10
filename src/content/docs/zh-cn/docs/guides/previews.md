@@ -28,6 +28,8 @@ pod.net.unexpose(5173);
 
 对已撤销的端口再次调用 `expose`，会在同一个 URL 上重新提供它；`pod.dispose()` 会撤销该 pod 的所有预览。
 
+`pod.fetch("https://localhost:PORT/...")` 发送同样的请求，和页面的所有连接一样是明文：宿主进程的 TLS 服务器可以接收它，客户机中的 TLS 服务器则不行。
+
 ### 监听中的端口
 
 要列出 pod 中进程正在监听的端口，并在端口打开或关闭时得到通知（例如 IDE 的端口转发），可以使用 `pod.net.listening()` 和 `pod.net.on("listen" | "close")`：
@@ -40,8 +42,6 @@ const open = await pod.net.listening(); // [{ port: 5173, address: "::", runner:
 ```
 
 宿主进程的端口总会上报。客户机中进程的端口需要一个能监视监听套接字的代理程序（带 `listen-watch` 的镜像，自 0.4 起），并且只在有函数监听这些事件时才会监视。代理程序在客户机中代为占用的宿主进程端口只上报一次，作为宿主进程的端口。
-
-`pod.fetch("https://localhost:PORT/...")` 发送同样的请求，和页面的所有连接一样是明文：宿主进程的 TLS 服务器可以接收它，客户机中的 TLS 服务器则不行。
 
 ### 预览 service worker 做了什么
 

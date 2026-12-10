@@ -37,11 +37,12 @@ The page is not served with `Cross-Origin-Opener-Policy: same-origin` and `Cross
 
 - `no engine configured`: pass `engine.manifestUrl` to `Pod.boot`, or use `bootPod` from the Vite plugin.
 - With host processes, the pod runs in the default execution origin, `webpodexec.top`, for the SDK's version. A version is served there only once it is deployed; an unreleased SDK (`0.0.0`) has none. Use the Vite plugin's `executionOrigin` (`true` under `vite dev`), one of your own, or `executionOrigin: false` for code you trust.
-- An execution origin's frame that stops answering (crashed, out of memory) fails its pods after 20 s of visible time.
+- An execution origin's frame that stops answering (crashed, out of memory) fails its pods after 20 s of visible time with the app's main thread free.
+- An execution origin deployed before 0.5 cannot do `waitFor: "workspace"`, `Pod.listStorage` or `Pod.deleteStorage`: they fail with `UNSUPPORTED`.
 
 ### The first boot takes about 20 seconds
 
-The pod booted cold instead of resuming the image's boot snapshot. Check that the engine and the images come from the same release (`images.json` of webpod-images names the engine each snapshot is bound to), that the image directory has `boot/`, and that the pod's configuration matches the snapshot's (memory, kernel command line, devices, a `/workspace`). With `onLog` the SDK says why it booted cold. Only a new pod resumes a boot snapshot; a pod that already has a data disk boots from it.
+The pod booted cold instead of resuming the image's boot snapshot. Check that the engine and the images come from the same release (`images.json` of webpod-images names the engine each snapshot is bound to), that the image directory has `boot/`, and that the pod's configuration matches the snapshot's (memory, kernel command line, devices, a `/workspace`). With `onLog` the SDK says why it booted cold. Only a new pod resumes a boot snapshot; a pod that already has a data disk boots from it, unless `bootSnapshotResume: "always"`, which resumes at every boot and discards what the guest changed outside the shares ([Booting](/docs/guides/booting/#boot-snapshots)). On a slow network, `waitFor: "workspace"` or `"host"` gives the app the workspace and host processes before the guest is up ([Booting](/docs/guides/booting/#before-the-guest-is-up)).
 
 ### Requests from the guest fail with a network or CORS error
 
@@ -73,9 +74,17 @@ A process wrote more than `outputBuffer` (1 MiB) to a stream that nothing read, 
 
 Safari freezes a background tab's JavaScript after about 7 s; the pod goes on when the tab is visible again. Chromium and Firefox keep it running.
 
+### `pod "..." is already open in another tab or worker`
+
+Another page holds the pod's storage: a tab with the same pod open, a frozen tab, or (on iOS) a page in the back/forward cache from an SDK before 0.4.4. A boot waits up to 3 s for a page that is letting go of it, then fails with `EIO` and says which it is. Close that tab, or end the browser, then reload. For a pod each tab may have on its own, boot it with `ephemeral: true` ([Browser support and storage](/docs/guides/browser-support/#pages-in-the-backforward-cache)).
+
+### A project's files are gone in Safari
+
+Safari's tracking prevention deletes a cross-site execution origin's storage (the default `webpodexec.top` is one for every app) when the user has not interacted with that site as a first party, at most once an hour. The pod then boots empty, and `pod.backend.storage.lost` says so: tell the user. For pods that must persist in Safari, use a same-site execution origin or run the pod in the app's page ([Browser support and storage](/docs/guides/browser-support/#storage-the-browser-cleared), [Execution origin](/docs/guides/execution-origin/#storage-in-an-execution-origin)).
+
 ### How do I start over with a fresh pod?
 
-Boot with another `id`, or clear the site's data in the browser (which removes every pod of the origin). To go back to a known state, take a snapshot and restore it ([Files and snapshots](/docs/guides/files/#snapshots)).
+Delete its storage, `Pod.deleteStorage(id)` or `pod.dispose({ deleteStorage: true })`, and boot it again; `Pod.listStorage()` lists the pods that have storage ([Files and snapshots](/docs/guides/files/#listing-and-deleting-pods)). Boot with `ephemeral: true` for a pod that keeps nothing. To go back to a known state, take a snapshot and restore it ([Files and snapshots](/docs/guides/files/#snapshots)).
 
 ## More help
 
