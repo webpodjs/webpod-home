@@ -19,7 +19,7 @@ A guide with examples: [Vite plugin](/docs/guides/vite-plugin/).
 |---|---|---|---|
 | `engine` | `string` | (required) | engine build directory: `engine-manifest.json` and the files it names |
 | `images` | `Record<string, string>` | | pod images by name: directories with `root.erofs` and `root.erofs.wpim` (and the optional `.wpz`, `.prefetch.json`, `boot/`) as `webpod-build` writes them |
-| `path` | `string` | `"webpod"` | URL path of the assets under Vite's `base` |
+| `path` | `string` | `"webpod"` | URL path of the assets under Vite's `base`; they are in its `v<version>/` (the installed SDK's version) |
 | `fsWorker` | `string` | the installed `@webpodjs/fs-worker`'s `dist` | FS Worker build |
 | `netWorker` | `string \| false` | the installed `@webpodjs/net-worker`'s `dist` | net Worker build; `false`: no guest networking |
 | `isolation` | `boolean` | `true` | send COOP/COEP from the dev and preview servers |
@@ -27,7 +27,7 @@ A guide with examples: [Vite plugin](/docs/guides/vite-plugin/).
 | `devRelay` | `DevRelayOptions` | | under `vite dev`: sign tokens for a local relay |
 | `previewOrigin` | `boolean \| PreviewOriginOptions` | the SDK's preview origins | previews on an origin of your own; `false`: on the app's origin |
 | `executionOrigin` | `boolean \| ExecutionOriginOptions` | `true` with `hostExec` | pods in an execution origin; `false` runs host processes in the app's page |
-| `hostExec` | `boolean \| { dir?, tree? }` | | host processes: serve @webpodjs/host-exec's Worker (`dir`: its build, default the installed package's `dist`) and npm's tree (`tree`: a file, served as `host-exec/tree.bin`) |
+| `hostExec` | `boolean \| { dir?, tree? }` | | host processes: serve @webpodjs/host-exec's Worker (`dir`: its build, default the installed package's `dist`) and npm's tree (`tree`: a file, served as `host-exec/tree.bin`, its URL with its content hash) |
 
 ### `DevRelayOptions`
 
@@ -51,7 +51,7 @@ A guide with examples: [Vite plugin](/docs/guides/vite-plugin/).
 | Option | Default | |
 |---|---|---|
 | `port` | the app's port + 2 | its port under `vite dev` and `vite preview`, on the other loopback name |
-| `url` | | builds: the deployed execution origin's URL, on another site than the app's |
+| `url` | | builds: where the deployed execution origin's `dist-exec/` is hosted, on another site than the app's (its frame: `<url>webpod/v<version>/sdk/exec-frame.html`) |
 | `hosts` | | builds: the app's origins (`webpod-exec.json`, `frame-ancestors`); `["*"]` for any |
 | `outDir` | `"dist-exec"` | builds: where its files go |
 
@@ -65,8 +65,8 @@ For types, add `/// <reference types="@webpodjs/vite-plugin/client" />` (or `"ty
 | `preview` | options for `pod.net.expose(port, preview)` and `<PodProvider preview>` |
 | `registerPreview()` | registers the preview service worker and waits until it is active (`bootPod` does it; `null` with a preview origin) |
 | `images` | the plugin's images by name: `{ imageUrl, manifestUrl, boot? }` |
-| `urls` | `{ engineManifest, fsWorker, netWorker, serviceWorker }` |
-| `base` | the assets' URL prefix, e.g. `"/webpod/"` |
+| `urls` | `{ engineManifest, fsWorker, netWorker, hostExec, hostExecTree, serviceWorker }` |
+| `base` | the assets' URL prefix, e.g. `"/webpod/v0.5.0/"` |
 | `devRelay` | `{ url, getToken }` under `vite dev` with the plugin's `devRelay`, else `null` |
 | `executionOrigin` | the URL of the execution origin's page, or `null` |
 

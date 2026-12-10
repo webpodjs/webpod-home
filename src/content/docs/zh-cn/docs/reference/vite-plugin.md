@@ -19,7 +19,7 @@ import webpod from "@webpodjs/vite-plugin";
 |---|---|---|---|
 | `engine` | `string` | （必填） | 引擎构建目录：`engine-manifest.json` 及其所列文件 |
 | `images` | `Record<string, string>` | | 按名称的 pod 镜像：包含 `root.erofs` 和 `root.erofs.wpim`（以及可选的 `.wpz`、`.prefetch.json`、`boot/`）的目录，即 `webpod-build` 的输出 |
-| `path` | `string` | `"webpod"` | 资源在 Vite `base` 下的 URL 路径 |
+| `path` | `string` | `"webpod"` | 资源在 Vite `base` 下的 URL 路径；资源位于其中的 `v<version>/`（所安装 SDK 的版本） |
 | `fsWorker` | `string` | 已安装的 `@webpodjs/fs-worker` 的 `dist` | FS Worker 构建 |
 | `netWorker` | `string \| false` | 已安装的 `@webpodjs/net-worker` 的 `dist` | net Worker 构建；`false`：无客户机网络 |
 | `isolation` | `boolean` | `true` | 开发服务器和预览服务器发送 COOP/COEP |
@@ -27,7 +27,7 @@ import webpod from "@webpodjs/vite-plugin";
 | `devRelay` | `DevRelayOptions` | | `vite dev` 中：为本地中继签发令牌 |
 | `previewOrigin` | `boolean \| PreviewOriginOptions` | SDK 的预览源 | 把预览放在你自己的源上；`false`：放在应用的源上 |
 | `executionOrigin` | `boolean \| ExecutionOriginOptions` | 配置 `hostExec` 时为 `true` | 在执行源中运行 pod；`false` 让宿主进程在应用页面中运行 |
-| `hostExec` | `boolean \| { dir?, tree? }` | | 宿主进程：提供 @webpodjs/host-exec 的 Worker（`dir`：其构建，默认为已安装包的 `dist`）和 npm 的目录树（`tree`：一个文件，以 `host-exec/tree.bin` 提供） |
+| `hostExec` | `boolean \| { dir?, tree? }` | | 宿主进程：提供 @webpodjs/host-exec 的 Worker（`dir`：其构建，默认为已安装包的 `dist`）和 npm 的目录树（`tree`：一个文件，以 `host-exec/tree.bin` 提供，URL 带有其内容哈希） |
 
 ### `DevRelayOptions`
 
@@ -51,7 +51,7 @@ import webpod from "@webpodjs/vite-plugin";
 | 选项 | 默认值 | |
 |---|---|---|
 | `port` | 应用端口 + 2 | 它在 `vite dev` 和 `vite preview` 中的端口，位于另一个回环地址名上 |
-| `url` | | 构建：已部署执行源的 URL，位于与应用不同的站点上 |
+| `url` | | 构建：已部署执行源的 `dist-exec/` 的托管位置，位于与应用不同的站点上（其页面：`<url>webpod/v<version>/sdk/exec-frame.html`） |
 | `hosts` | | 构建：应用的源（`webpod-exec.json`、`frame-ancestors`）；`["*"]` 表示任意 |
 | `outDir` | `"dist-exec"` | 构建：它的文件输出到哪里 |
 
@@ -65,8 +65,8 @@ import webpod from "@webpodjs/vite-plugin";
 | `preview` | `pod.net.expose(port, preview)` 和 `<PodProvider preview>` 的选项 |
 | `registerPreview()` | 注册预览 service worker 并等待其激活（`bootPod` 会调用它；使用预览源时为 `null`） |
 | `images` | 插件中按名称的镜像：`{ imageUrl, manifestUrl, boot? }` |
-| `urls` | `{ engineManifest, fsWorker, netWorker, serviceWorker }` |
-| `base` | 资源的 URL 前缀，例如 `"/webpod/"` |
+| `urls` | `{ engineManifest, fsWorker, netWorker, hostExec, hostExecTree, serviceWorker }` |
+| `base` | 资源的 URL 前缀，例如 `"/webpod/v0.5.0/"` |
 | `devRelay` | `vite dev` 中配置了插件的 `devRelay` 时为 `{ url, getToken }`，否则为 `null` |
 | `executionOrigin` | 执行源页面的 URL，或 `null` |
 

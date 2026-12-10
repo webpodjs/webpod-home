@@ -33,12 +33,18 @@ Check in the console: `crossOriginIsolated === true`.
 ```
 dist/index.html, dist/assets/... the app
 dist/webpod-sw.js preview service worker (pod.net.expose), scope: the app
-dist/webpod/engine/                   engine build (engine-manifest.json, .wasm, .data, ...)
-dist/webpod/fs-worker/, net-worker/ Workers (worker.js, pkg/*.wasm)
-dist/webpod/images/<name>/ pod images, unless copy: { images: false }
+dist/webpod/v<version>/engine/        engine build (engine-manifest.json, .wasm, .data, ...)
+dist/webpod/v<version>/fs-worker/, net-worker/ Workers (worker.js, pkg/*.wasm)
+dist/webpod/v<version>/host-exec/     host processes' Worker and npm's tree.bin (hostExec)
+dist/webpod/v<version>/images/<name>/ pod images, unless copy: { images: false }
 ```
 
 The service worker must stay at the app's root (its scope has to contain the page). `.wasm` must be served as `application/wasm` (streaming compilation).
+
+`<version>` is the version of the installed `@webpodjs/sdk`, as on webpodexec.top (`/webpod/v<version>/`), so each new version gets a new path.
+
+- **Cache for good**: `fs-worker/`, `net-worker/` and `host-exec/` of a release, which never change at that path (`Cache-Control: public, max-age=31536000, immutable`). `vite preview` sends this for installed packages at the SDK's version. npm's tree (`host-exec/tree.bin`) is fetched with its content hash in the URL (`?<hash>`), so the `host-exec/` rule is safe for it too.
+- **Revalidate**: the rest. `engine/` and `images/` are your own directories, which a new engine or image build changes under the same path; the HTML is revalidated as well.
 
 ## Release assets
 
