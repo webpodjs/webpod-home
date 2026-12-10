@@ -64,8 +64,9 @@ service worker 必须留在应用的根路径（它的作用域必须包含页�
 | `images.json`、`SHA256SUMS` | webpod-images | 索引（引擎构建、各镜像、每个启动快照绑定的引擎、只读树的 npm 版本）和校验和 |
 
 ```sh
-v=0.5.0; base=https://github.com/webpodjs/webpod/releases/download/v$v
-images=https://github.com/webpodjs/webpod-images/releases/download/v$v   # up to 0.3.2: images=$base
+v=X.Y.Z   # 某个发布版的版本号：https://github.com/webpodjs/webpod/releases
+base=https://github.com/webpodjs/webpod/releases/download/v$v
+images=https://github.com/webpodjs/webpod-images/releases/download/v$v   # 0.3.2 及以前：images=$base
 curl -LO "$base/webpod-engine-qemu-wasm-$v.tar.zst" && curl -L "$base/SHA256SUMS" | sha256sum --ignore-missing -c
 curl -LO "$images/webpod-image-node-$v.tar.zst" && curl -L "$images/SHA256SUMS" | sha256sum --ignore-missing -c
 mkdir -p webpod/engine webpod/images/node
