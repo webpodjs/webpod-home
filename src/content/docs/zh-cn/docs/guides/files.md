@@ -12,6 +12,7 @@ sidebar:
 | `/`（根镜像） | 只读 EROFS 镜像，以数据盘作为其 overlay 的上层 | 镜像按分块延迟获取（HTTP Range）并缓存在 OPFS 中；写入 `/` 中任何位置的内容都会进入数据盘 |
 | `/data`（数据盘） | 存放在 OPFS 分块中的 ext4 块设备 | 页面重新加载后依然保留；每个 pod id 一个 |
 | `/workspace` | 共享的 9P 卷（OPFS） | 页面（`pod.fs`）、客户机进程和宿主进程都可直接读写，带实时变更通知，并可跨标签页共享 |
+| `/root`、`/tmp`（宿主共享） | `/root` 在 OPFS 中，`/tmp` 在内存中（最多 512 MiB） | 在声明了它们的镜像（`node-fast`）上启用 `hostExec` 时：由客户机进程和宿主进程共享（[宿主进程](/zh-cn/docs/guides/host-exec/#node-fast-镜像)） |
 
 数据盘以分块方式存储，因此占用的配额取决于客户机实际写入的数据，而不是 `dataSize`（`bootPod` 中默认为 2 GiB；刚格式化的磁盘约占 20 MiB）。在 OPFS 不可用的地方，pod 把存储放在 IndexedDB 中。
 
@@ -64,12 +65,12 @@ await pod.fs.sync(); // 全部写入存储
 
 ```ts
 const watcher = await pod.fs.watch("/workspace", (events) => {
-  // [{ type: "create" | "modify" | "delete" | "overflow", path }]，合并后成批到达
-});
+  for (const { type, path } of events) console.log(type, path); // "create" | "modify" | "delete" | "overflow"
+}, { recursive: true, exclude: ["**/node_modules/*/**", "**/.git/objects/**"] });
 await watcher.close();
 ```
 
-客户机进程、宿主进程、页面以及其他标签页做出的变更都会到达。`overflow` 事件表示 `path` 下有事件丢失：请重新扫描它。对客户机路径的监听在代理程序重启后会继续，并收到一个 `overflow` 事件。`<PodFileTree>` 就是基于 `watch` 构建的（[React](/zh-cn/docs/guides/react/)）。
+客户机进程、宿主进程、页面以及其他标签页做出的变更都会成批到达：`/workspace` 和宿主共享目录（`/root`、`/tmp`）大约每 30 ms 最多送出一批。`exclude` 可以排除不需要的路径，例如依赖目录：变更的路径相对于被监视的路径匹配某个 glob，或者其所在的某个目录匹配时，该变更会被排除（以 `/` 开头的 glob 匹配绝对路径）。`*` 和 `?` 在一段之内匹配，包括以 `.` 开头的名称；`**` 匹配任意多段；`[abc]`、`[!abc]` 和 `{a,b}` 的含义与通常相同：VS Code 的 `files.watcherExclude` glob 可以原样使用。排除后为空的批次不会调用任何监听函数；在执行源中，被排除的变更不会传到应用的页面。`overflow` 事件表示 `path` 下有事件丢失：请重新扫描它。对客户机路径的监听在代理程序重启后会继续，并收到一个 `overflow` 事件。`<PodFileTree>` 就是基于 `watch` 构建的（[React](/zh-cn/docs/guides/react/)）。
 
 ## Tar 导入与导出
 
@@ -113,6 +114,30 @@ fsWorker(url, { ...spec, restore: "after-install" });
 快照与拍摄它时的镜像绑定：在其他镜像上恢复会被拒绝。
 
 内存快照（`pod.backend.snapshotMemory(name)`，通过 `engine.snapshot` 恢复）还会保存运行中的机器；内置镜像附带的则是启动快照（[启动 pod](/zh-cn/docs/guides/booting/#启动快照)）。
+
+## 列出与删除 pod
+
+pod 的存储会一直留在浏览器中，直到被删除。`Pod.listStorage` 列出有存储的 pod：它们的 id、此刻是否有标签页在使用，以及（传入 `sizes: true` 时）大约占用多少字节。`Pod.deleteStorage` 删除一个 pod 的存储：数据盘、工作区、主目录、快照和 pod CA。之后用这个 id 启动会从空开始。pod 正在使用中时（在本页或其他标签页中）它会拒绝（`EBUSY`），除非传入 `wait: true`。请先 dispose 该 pod。对于在执行源中运行过的 pod（`hostExec`），请传入它启动时使用的同一个 `executionOrigin`：
+
+```ts
+import { Pod } from "@webpodjs/sdk";
+
+const pods = await Pod.listStorage({ sizes: true }); // [{ id: "my-workspace", inUse: false, bytes: 52428800 }, ...]
+await pod.dispose();
+await Pod.deleteStorage("my-workspace"); // { removed: ["webpod-pods/my-workspace", "webpod-ws/my-workspace", ...] }
+```
+
+`pod.dispose({ deleteStorage: true })` 一次完成这两步：先 dispose 该 pod，再在它运行的地方删除它的存储。源中各 pod 共享的分块（镜像缓存、启动快照的分块）会保留；FS Worker 会清理不再被任何 pod 引用的分块。
+
+## 临时 pod
+
+用 `ephemeral: true` 启动的 pod 不保留任何东西。它的数据盘、工作区和主目录都在内存中，pod 被 dispose 或页面关闭后即消失。它不持有锁，所以即使 id 相同，每个标签页也会得到各自独立的 pod，`Pod.listStorage` 也永远不会列出它。适合用于嵌入和一次性沙箱。镜像和启动快照的下载仍会进入源级共享缓存，因此同一镜像的下一个 pod 启动更快；`ephemeral: { cache: false }` 会把这些也留在内存中，这样完全不会向浏览器存储写入任何内容。`maxBytes` 限制工作区和主目录各自最多能存放的数据量，超出后写入会以 `ENOSPC` 失败：
+
+```ts
+const pod = await bootPod({ image: "node-fast", ephemeral: { maxBytes: 512 << 20 } });
+```
+
+使用 `Pod.boot` 时，传入 `ephemeral`，并以数据形式（`{ url, init }`）给出 `engine.fs`，或者自己在 FS Worker 的 init 中加上 `ephemeral`；同时使用 `ephemeral` 和 `persist` 会得到 `EINVAL`。
 
 ## 存储配额
 

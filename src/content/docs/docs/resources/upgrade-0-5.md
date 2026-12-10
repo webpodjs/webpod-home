@@ -1,0 +1,52 @@
+---
+title: Upgrading to 0.5
+description: What an app built on WebPod 0.4.x changes, or should know, when it moves to 0.5.
+sidebar:
+  order: 2
+---
+
+This page covers what an app built on 0.4.x needs to change, or should know, when it moves to 0.5.0. The release notes list everything; this page is only the part that asks something of the app.
+
+## The Vite plugin's paths
+
+- **The assets are under the SDK's version**, as on webpodexec.top. They were at `<base>webpod/<name>/` and are now at `<base>webpod/v0.5.0/engine/`, `fs-worker/`, `net-worker/`, `host-exec/` and `images/<name>/`; a build has them under `dist/webpod/v0.5.0/`.
+  - `virtual:webpod`'s `base`, `urls` and `images` carry the new paths. If your code wrote paths itself (such as `"/webpod/fs-worker/worker.js"`), take them from `base` or `urls` instead.
+  - If you set the plugin's `path` to `"webpod/v<version>"` to get this layout, set it back to `"webpod"` or drop it.
+- **The execution origin's files are under `webpod/v0.5.0/` too**, in `dist-exec/` and under `vite dev` and `vite preview`. The frame is `webpod/v0.5.0/sdk/exec-frame.html`; it was `sdk/exec-frame.html` at the root.
+  - `executionOrigin.url` is still the place where `dist-exec/` is hosted.
+  - If you pointed `url` at webpodexec.top's version directory (`https://webpodexec.top/webpod/v0.4.2/`), give `https://webpodexec.top/` instead.
+  - `bootPod({ executionOrigin: "<URL of an exec-frame.html>" })` takes a copy of `dist-exec/` and webpodexec.top alike: both have the same layout.
+- **Header rules** written for the old paths (`/webpod/fs-worker/*`, and in the execution origin `/sdk/*`, `/host-exec/*` and so on) must include the version's directory now. `dist-exec/_headers` already has the new rules.
+  - A release's `fs-worker/`, `net-worker/` and `host-exec/` can be cached for good (`Cache-Control: public, max-age=31536000, immutable`), and so can the execution origin's `sdk/`. `vite preview` sends this header, and `dist-exec/_headers` has it.
+  - Keep `engine/` and `images/` revalidated: they are your own directories ([Deploying](/docs/guides/deployment/#what-vite-build-produces), "What `vite build` produces").
+
+## Smaller first downloads
+
+- **Two gzip copies to serve** (about 29 MB less on a first open): the engine's guest package, `engine/webpod-guest.data.gz` (in 0.5's engine dist, listed in its `engine-manifest.json`), and npm's tree for host processes, `host-exec/tree.bin.gz` (`vite build` writes it next to `hostExec.tree`; otherwise `gzip -9 -k tree.bin`). Serve them as they are, without `Content-Encoding` ([Deploying](/docs/guides/deployment/#headers), "Headers"). Without them the files themselves are fetched, as in 0.4.
+- **Node's lib in parts**: host-exec's `node-lib.json` has what processes commonly compile (4.5 MB, 1.0 MB gzipped, against 8.6 and 2.4 MB in 0.4), and the rest of Node's lib is in files next to it, `node-lib-*.json` (TypeScript's type stripping, acorn, the REPL, the test runner, QUIC), which the page fetches when a process first needs one and once it is idle. A deployment that copies host-exec's `dist/` whole, as the Vite plugin and webpodexec.top do, has them. One that lists its files must add them: without one, a process that needs it falls back to the guest ([Host processes](/docs/guides/host-exec/)).
+
+## Booting
+
+- **`waitFor: "workspace"`** is new ([Booting a pod](/docs/guides/booting/#before-the-guest-is-up), "Before the guest is up"), and nothing changes without it. Two things in the types widen for it:
+  - `HostExecStatus.node` may be `"starting"`, but only with it. A `switch` over `node` that TypeScript checks for exhaustiveness needs that case.
+  - `pod.ready` gains `workspace`.
+- **A net Worker of your own** (`netWorker(url)` with another script): the SDK may send `start` later than at the boot's start. 0.5's net Worker fetches its wasm at that first message rather than as it loads.
+
+## The execution origin
+
+- **One you deploy yourself** (a copy of `dist-exec/`, a host of your own) must be 0.5's, as for any release. One from before 0.5 refuses `waitFor: "workspace"` (`UNSUPPORTED`, its message starting `UNSUPPORTED: waitFor "workspace":`) and answers `Pod.listStorage({ executionOrigin })` and `Pod.deleteStorage(id, { executionOrigin })` with `UNSUPPORTED`.
+- **Send `Document-Isolation-Policy: isolate-and-require-corp`** with every file, next to COEP and CORP (`dist-exec/_headers` and `vite dev`/`vite preview` do). Without it, Chromium does not isolate the frame under a page isolated with DIP instead of COOP/COEP, or not isolated, and host processes do not run there ([Deploying](/docs/guides/execution-origin/), "Execution origin").
+
+## Storage
+
+- **Chromium's workspaces become packed** (version 2) as their small files move into packs in the background. 0.4.x opens them as they are. To keep a store unpacked (version 1), boot with `workspace.packs: false`, which also takes a packed one back.
+- **A file created just before a crash is not there after it**, rather than there empty: a new file's creation is logged with its bytes, 0.1 s after a burst of changes stops, or after 5 s for a file still open, and at once at its `fsync`, a sync (`pod.fs.sync()`, a `durable` `writeFile`, the default) and a page's hide. An app that must find a file after a crash, empty or not, writes it with `durable` or calls `pod.fs.sync()`, as it would to find its contents.
+
+## Watching files
+
+- **`pod.fs.watch`'s listeners get batches**, about one every 30 ms, rather than one call per host process request. Code that expected a change to arrive at once (a test that writes then checks right away) waits for the next batch. Host processes' own `fs.watch` gets each change at once, as before.
+
+## Images and host processes
+
+- **Images of your own** get 0.5's agent for host processes' unix sockets to reach the guest: with an older one, a unix socket connects host processes only, as in 0.4. Read-only trees reach the guest only from an image built with the `webpod-trees` share (`webpod-build build --share webpod-trees`), whose boot snapshot has it.
+- **A host process's synchronous file call spins up to 50 µs** for its reply before it sleeps, which keeps a core busy meanwhile. `hostExec: { workerOptions: { clientSpinUs: 0 } }` sleeps at once, as in 0.4.

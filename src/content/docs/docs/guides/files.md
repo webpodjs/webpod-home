@@ -12,6 +12,7 @@ sidebar:
 | `/` (root image) | read-only EROFS image, with the data disk as its overlay's upper layer | the image is fetched lazily in chunks (HTTP Range) and cached in OPFS; writes anywhere in `/` go to the data disk |
 | `/data` (data disk) | ext4 block disk in OPFS chunks | persistent across reloads; one per pod id |
 | `/workspace` | shared 9P volume (OPFS) | read and written directly by the page (`pod.fs`) and by guest and host processes, with live change notifications and sharing across tabs |
+| `/root`, `/tmp` (host shares) | `/root` in OPFS, `/tmp` in memory (512 MiB at most) | with `hostExec` on an image that declares them (`node-fast`): shared by guest and host processes ([Host processes](/docs/guides/host-exec/#the-node-fast-image)) |
 
 The data disk is stored in chunks, so the quota used follows what the guest wrote, not `dataSize` (default 2 GiB in `bootPod`; a freshly formatted disk takes about 20 MiB). Where OPFS does not work, pods keep their storage in IndexedDB.
 
@@ -64,12 +65,12 @@ The pod also flushes the guest and the FS Worker when the page is hidden or goes
 
 ```ts
 const watcher = await pod.fs.watch("/workspace", (events) => {
-  // [{ type: "create" | "modify" | "delete" | "overflow", path }], coalesced in batches
-});
+  for (const { type, path } of events) console.log(type, path); // "create" | "modify" | "delete" | "overflow"
+}, { recursive: true, exclude: ["**/node_modules/*/**", "**/.git/objects/**"] });
 await watcher.close();
 ```
 
-Changes made by guest processes, host processes, the page and other tabs all arrive. An `overflow` event means events were lost below `path`: rescan it. A watch of a guest path goes on after an agent restart with an `overflow` event. `<PodFileTree>` is built on `watch` ([React](/docs/guides/react/)).
+Changes made by guest processes, host processes, the page and other tabs all arrive, in batches: `/workspace` and the host shares (`/root`, `/tmp`) deliver one every 30 ms or so at most. `exclude` leaves out paths you don't need, such as dependency trees: a change is left out when its path relative to the watched one matches a glob, or one of its directories does (a glob that starts with `/` is matched against the absolute path). `*` and `?` match within a segment, names starting with `.` included, `**` any number of segments, `[abc]`, `[!abc]` and `{a,b}` as usual: VS Code's `files.watcherExclude` globs work as they are. A batch with nothing left calls nobody, and in an execution origin excluded changes never cross to the app's page. An `overflow` event means events were lost below `path`: rescan it. A watch of a guest path goes on after an agent restart with an `overflow` event. `<PodFileTree>` is built on `watch` ([React](/docs/guides/react/)).
 
 ## Tar import and export
 
@@ -113,6 +114,30 @@ fsWorker(url, { ...spec, restore: "after-install" });
 A snapshot is bound to the image it was taken on: a restore on another image is refused.
 
 Memory snapshots (`pod.backend.snapshotMemory(name)`, resumed with `engine.snapshot`) also capture the running machine; boot snapshots are what the built-in images ship with ([Booting](/docs/guides/booting/#boot-snapshots)).
+
+## Listing and deleting pods
+
+A pod's storage stays in the browser until it is deleted. `Pod.listStorage` lists the pods that have storage (their ids, whether a tab has them now, and, with `sizes: true`, about how many bytes they hold). `Pod.deleteStorage` deletes one pod's storage: its data disk, workspace, home directory, snapshots and pod CA. The next boot with that id starts empty. It refuses (`EBUSY`) while the pod is in use, in this page or another tab, unless you pass `wait: true`. Dispose the pod first. For a pod that ran in an execution origin (`hostExec`), pass the same `executionOrigin` it was booted with:
+
+```ts
+import { Pod } from "@webpodjs/sdk";
+
+const pods = await Pod.listStorage({ sizes: true }); // [{ id: "my-workspace", inUse: false, bytes: 52428800 }, ...]
+await pod.dispose();
+await Pod.deleteStorage("my-workspace"); // { removed: ["webpod-pods/my-workspace", "webpod-ws/my-workspace", ...] }
+```
+
+`pod.dispose({ deleteStorage: true })` does both in one call: it disposes the pod, then deletes its storage where it ran. Chunks the origin's pods share (the image cache, boot snapshot chunks) stay; the FS Worker sweeps those no pod refers to.
+
+## Ephemeral pods
+
+A pod booted with `ephemeral: true` keeps nothing. Its data disk, workspace and home directory are in memory, so they are gone when the pod is disposed or the page closes. It takes no locks, so each tab gets a pod of its own even with the same id, and `Pod.listStorage` never shows it. Use it for embeds and throwaway sandboxes. The image and boot snapshot downloads still go to the origin's shared caches, so the next pod of that image starts faster; `ephemeral: { cache: false }` keeps those in memory too, so nothing is written to the browser's storage at all. `maxBytes` caps what the workspace and the home directory may each hold; past it, writes fail with `ENOSPC`:
+
+```ts
+const pod = await bootPod({ image: "node-fast", ephemeral: { maxBytes: 512 << 20 } });
+```
+
+With `Pod.boot`, pass `ephemeral` and give `engine.fs` as data (`{ url, init }`), or put `ephemeral` in the FS Worker's init yourself; `ephemeral` and `persist` together are `EINVAL`.
 
 ## Storage quota
 

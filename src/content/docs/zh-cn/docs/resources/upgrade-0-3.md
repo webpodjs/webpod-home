@@ -2,7 +2,7 @@
 title: 升级到 0.3
 description: 基于 WebPod 0.2.x 构建的应用迁移到 0.3 时需要修改或了解的内容。
 sidebar:
-  order: 2
+  order: 4
 ---
 
 基于 0.2.x 构建的应用在迁移到 0.3.0 时需要修改或需要了解的内容。发布说明（[0.3.0](/zh-cn/docs/release-notes/0-3-0/)，以及 [GitHub release](https://github.com/webpodjs/webpod/releases/tag/v0.3.0)）包含全部内容；本页只列出需要应用做出改动的部分。
@@ -14,11 +14,11 @@ sidebar:
 - **磁盘快照**（`pod.snapshots`、`init.restore`）与拍摄时的镜像绑定。0.3.0 的 `node` 与 `node-fast` 与 0.2.x 的是不同的镜像（其 `PATH` 不同），因此在它们的 Pod 上拍摄的快照会被拒绝：`Pod.boot` 以 `EIO: init: snapshot <name> was taken on another image` 拒绝，而不会冷启动。请捕获该错误并在不带 `init.restore` 的情况下启动，或用拍摄快照的那个版本来恢复。`base` 与 `python` 在两个版本中是相同的镜像，其快照两边都能恢复。
 - **内存快照**（`pod.backend.snapshotMemory`）与引擎的构建绑定，与历次版本升级一样：0.2.x 的内存快照不能在 0.3.0 上恢复，0.3.0 的也不能在 0.2.x 上恢复。此时 Pod 会冷启动，其磁盘保持快照时的状态（`init.restore`），并给出警告（`snapshot <name> not resumed (EIO: restore-memory: snapshot <name> does not match this machine: engine: ... != ...)`）；设置 `snapshotFallback: false` 时启动会直接失败。
 - **预览源**（webpodjs/webpod-sandbox）在 `/v<version>/` 下为每个 SDK 版本提供服务；默认中继（`Pod.defaultPreviewRelay`）跟随 SDK 版本。自建的预览源需要 0.3.0 的 `preview-relay.html`、`preview-relay.js` 与 `preview-serviceworker.js`（见下文）。
-- **`/workspace/.webpod/`** 存放宿主模式的缓存（`cache/acf`、`cache/npm-wasm`）以及项目的 `tools.json`：导出或提交时请排除这些缓存（`exportTar` 会像普通目录一样复制它们），并提交 `tools.json`。工具本身位于 `$HOME/.webpod`（[docs/tools.zh-CN.md](/zh-cn/docs/guides/tools/)）。
+- **`/workspace/.webpod/`** 存放宿主模式的缓存（`cache/acf`、`cache/npm-wasm`）以及项目的 `tools.json`：导出或提交时请排除这些缓存（`exportTar` 会像普通目录一样复制它们），并提交 `tools.json`。工具本身位于 `$HOME/.webpod`（[工具包](/zh-cn/docs/guides/tools/)）。
 
 ## 预览
 
-- **每个预览拥有独立的源，并且是该源的根**。当中继的主机名中包含 `{id}` 时（如默认的 `https://{id}.webpodsandbox.top/v<version>/preview-relay.html`），`pod.net.expose(port)` 返回 `https://<id>.webpodsandbox.top/`，而不是 `.../v<version>/__webpod/<podId>/<port>/`，容器内的页面看到的是容器服务的原始路径。自行拼接预览 URL、或在其中匹配 `__webpod/` 前缀的代码，应改为使用 `expose` 返回的 URL。如果自建预览源的文件不在其根路径下，它必须在 `preview-serviceworker.js` 上发送 `Service-Worker-Allowed: /`，否则其预览仍会带有前缀（[部署](/zh-cn/docs/guides/deployment/)，“Paths in a preview”）。
+- **每个预览拥有独立的源，并且是该源的根**。当中继的主机名中包含 `{id}` 时（如默认的 `https://{id}.webpodsandbox.top/v<version>/preview-relay.html`），`pod.net.expose(port)` 返回 `https://<id>.webpodsandbox.top/`，而不是 `.../v<version>/__webpod/<podId>/<port>/`，容器内的页面看到的是容器服务的原始路径。自行拼接预览 URL、或在其中匹配 `__webpod/` 前缀的代码，应改为使用 `expose` 返回的 URL。如果自建预览源的文件不在其根路径下，它必须在 `preview-serviceworker.js` 上发送 `Service-Worker-Allowed: /`，否则其预览仍会带有前缀（[部署](/zh-cn/docs/guides/previews/#预览中的路径)，“Paths in a preview”）。
 - **预览会等待正在启动的服务器**：在端口首次应答后 20 秒内，若服务器对预览的导航返回 502、503 或 504，会重试（间隔 0.5、1、2 秒，之后每 4 秒），期间预览显示服务器正在启动；之后显示服务器自己的响应。仅针对 GET 导航：子资源、POST 与 `pod.fetch` 保持原样。自行显示“启动中”状态、或需要测试 503 页面的应用，可以关闭它或修改秒数：
   ```ts
   await pod.net.expose(3000, { startRetry: false }); // 或 { startRetry: 60 }
@@ -34,7 +34,7 @@ sidebar:
 
 ## 宿主模式（`hostExec`）
 
-- **项目的更多部分在宿主上运行。** `node-fast` 的回退表不再把 next、jest（`jest-worker`）或 nx 交给容器，next 的 standalone 服务器（`.next/standalone`）也留在宿主上。宿主模式启动其中一些工具的方式略有不同（[宿主进程](/zh-cn/docs/guides/host-exec/)，“Package adjustments”；`WEBPOD_COMPAT=0` 可关闭这些调整）：`next dev` 与 `next build` 会加上 `--webpack`（Turbopack 没有 WebAssembly 构建：`WEBPOD_NODE=guest` 会让 next 带着 Turbopack 在容器中运行），并且在安装了 `@next/swc-wasm-nodejs` 时，next 会加载 SWC 的 wasm 构建：请把它加入项目的 devDependencies，否则 next 会在首次启动时于容器中下载它。
+- **项目的更多部分在宿主上运行。** `node-fast` 的回退表不再把 next、jest（`jest-worker`）或 nx 交给容器，next 的 standalone 服务器（`.next/standalone`）也留在宿主上。宿主模式启动其中一些工具的方式略有不同（[宿主进程](/zh-cn/docs/guides/host-exec/#包调整)，“Package adjustments”；`WEBPOD_COMPAT=0` 可关闭这些调整）：`next dev` 与 `next build` 会加上 `--webpack`（Turbopack 没有 WebAssembly 构建：`WEBPOD_NODE=guest` 会让 next 带着 Turbopack 在容器中运行），并且在安装了 `@next/swc-wasm-nodejs` 时，next 会加载 SWC 的 wasm 构建：请把它加入项目的 devDependencies，否则 next 会在首次启动时于容器中下载它。
 - **`AsyncLocalStorage` 跟随 `await`**：在宿主进程中，通过在加载时改写源码实现：async 函数的 `toString()` 会显示改写后的代码，包含 `await` 的行上的栈帧列号可能不同。`WEBPOD_ACF=0` 可关闭（包管理器与 tsc 本来就不使用它）。
 - **新选项**：`hostExec.memoryBudgetMB`（2048，手机上为 768）与 `hostExec.memoryWaitMs`（120 秒）：清单中声明了 `memoryMB` 的工具会等待空间，超过等待时间则以 75 退出；声明 64 MB 或更少的工具（数据库客户端）在预算没有空间时会在 `hostExec.memoryReserveMB`（128，独立于预算之外）中启动。Node 进程不做声明：与以前一样只受 `maxProcesses` 限制。`hostExec.poolBurst`（3，手机上为 2）：当进程接连启动时，进程池会在内存预算允许的范围内（每个 32 MB）保持这么多已启动的 Worker，并在 5 秒后回到 `pool`。
 - **host-exec 的 `dist/` 中有更多需要托管的文件**：`host-node.js` 的三分之一现在位于 `host-node-<name>.js` 分块中（列在 `host-node-chunks.json` 里），在进程首次需要时加载。托管 host-exec Worker 的部署（vite 插件、执行源）必须把它们放在 `worker.js` 旁边：整体复制该包的 `dist/` 即可。缺少某个分块时，会有一条警告给出其 URL，需要它的进程会在容器中运行（[`packages/host-exec/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/host-exec/README.md)，“Chunks”）。
@@ -47,9 +47,9 @@ sidebar:
 
 - `node` 与 `node-fast` 镜像的 `PATH`（以及宿主进程的默认值）中，`/root/.webpod/bin` 位于镜像自带程序之前：与镜像中某个程序同名的已安装工具（`git`、`sqlite3`）会优先运行。清单中 `"shadow": false` 的命令放在 `/root/.webpod/bin-low`，位于镜像程序之后。
 - 当宿主模式能提供工具清单所 `needs` 的能力时，工具在宿主上运行，否则在容器中运行。
-- 在 0.3.0 上，登录 shell（`sh -l`，如 webpod-examples 的 `mini-ide` 终端）的 `PATH` 中没有这两个目录（Alpine 的 `/etc/profile` 会重设它），也没有 `HOME`：请在其中执行 `export HOME=/root PATH="/root/.webpod/bin:$PATH:/root/.webpod/bin-low"`，或者对应用的终端使用 `<PodTerminal command="sh" env={{ HOME: "/root" }} />`（[docs/tools.zh-CN.md](/zh-cn/docs/guides/tools/)，“文件与 PATH”）。
+- 在 0.3.0 上，登录 shell（`sh -l`，如 webpod-examples 的 `mini-ide` 终端）的 `PATH` 中没有这两个目录（Alpine 的 `/etc/profile` 会重设它），也没有 `HOME`：请在其中执行 `export HOME=/root PATH="/root/.webpod/bin:$PATH:/root/.webpod/bin-low"`，或者对应用的终端使用 `<PodTerminal command="sh" env={{ HOME: "/root" }} />`（[工具包](/zh-cn/docs/guides/tools/#文件与-path)，“文件与 PATH”）。
 - GPL 工具（git、PHP）的源码作为 `webpodjs/webpod-tools` 的 release 提供（见各自的 `SOURCES.md`）。
-- 指南，包含每个包的命令与限制：[docs/tools.zh-CN.md](/zh-cn/docs/guides/tools/)。
+- 指南，包含每个包的命令与限制：[工具包](/zh-cn/docs/guides/tools/)。
 
 ## 代理重启
 
@@ -67,10 +67,10 @@ sidebar:
 
 ## 工作区打包（0.3.1 中需主动开启，自 0.3.2 起在 Safari、iOS 与 Firefox 上默认开启）
 
-`workspace: { packs }`（[0.3.1](/zh-cn/docs/release-notes/0-3-1/) 与 [0.3.2](/zh-cn/docs/release-notes/0-3-2/) 的发布说明，[`docs/design/workspace-packs.md`](https://github.com/webpodjs/webpod/blob/main/docs/design/workspace-packs.md)）：容器或宿主进程关闭的小文件（超过内联上限，最大 256 KiB）会放进一个打包文件，它只按实际字节占用源的配额，而不是 WebKit 对未使用 `createWritable` 写入的每个对象收取的 1 MiB（iOS 18），并且 Firefox 中处理打包文件比处理独立文件更快。0.3.1 只在设置 `packs: true` 时、且只在 WebKit 中打包。自 0.3.2 起，未设置时在 Firefox 中打包，在新文件通过同步访问句柄写入的 WebKit 中打包（Safari、iOS：配额为 2 GiB 或以上，或没有 `createWritable`），而在配额较小的 WebKit（Linux）与 Chromium 中不打包；`true` 在所有浏览器中打包，`false` 在所有浏览器中都不打包。
+`workspace: { packs }`（[0.3.1](/zh-cn/docs/release-notes/0-3-1/) 与 [0.3.2](/zh-cn/docs/release-notes/0-3-2/) 的发布说明，[`docs/design/workspace-packs.md`](https://github.com/webpodjs/webpod/blob/main/docs/design/workspace-packs.md)）：容器或宿主进程关闭的小文件（超过内联上限，最大 256 KiB）会放进一个打包文件，它只按实际字节占用源的配额，而不是 WebKit 对未使用 `createWritable` 写入的每个对象收取的 1 MiB（iOS 18），并且 Firefox 中处理打包文件比处理独立文件更快。0.3.1 只在设置 `packs: true` 时、且只在 WebKit 中打包。自 0.3.2 起，未设置时在 Firefox 中打包，在新文件通过同步访问句柄写入的 WebKit 中打包（Safari、iOS：配额为 2 GiB 或以上，或没有 `createWritable`），而在配额较小的 WebKit（Linux）与 Chromium 中不打包；`true` 在所有浏览器中打包，`false` 在所有浏览器中都不打包。自 0.5 起，Chromium 也默认打包。
 
 - **含有打包文件的 Pod 使用 0.3.0 及更早版本无法识别的新格式**：`Pod.boot` 以 `EIO: init: EIO: <pod>` 拒绝，Pod 的 OPFS 内容不会被改动；0.3.1 及以后版本可原样打开。
-- **如需回退到 0.3.0，请先发布 `workspace: { packs: false }`**，即使应用从未设置过 `packs`（Safari、iOS 与 Firefox 默认打包）：在 Pod 下次打开时，它会把打包的文件写回独立文件，并把存储转回 0.3.0 可读的格式（在 iOS 18 上每个文件会再次占用 1 MiB）。无法完成时（源已满），FS Worker 会发出警告，该 Pod 仍需要支持打包的版本。在默认不打包的地方不会生成新的打包文件，但已打包的文件保持不变。`exportTar` 与快照在两种格式下相同。
+- **如需回退到 0.3.0，请先发布 `workspace: { packs: false }`**，即使应用从未设置过 `packs`（Safari、iOS 与 Firefox 默认打包，Chromium 自 0.5 起）：在 Pod 下次打开时，它会把打包的文件写回独立文件，并把存储转回 0.3.0 可读的格式（在 iOS 18 上每个文件会再次占用 1 MiB）。无法完成时（源已满），FS Worker 会发出警告，该 Pod 仍需要支持打包的版本。在默认不打包的地方不会生成新的打包文件，但已打包的文件保持不变。`exportTar` 与快照在两种格式下相同。
 - **两个版本的标签页**：仍开着的 0.3.0 标签页连接到由启用打包的标签页持有的 Pod 时，由持有方为其提供服务；持有方关闭后，旧标签页无法接管该 Pod，其请求得不到应答（不会丢失任何数据）。部署后请重新加载旧标签页。
 
 ## 回退到 0.2.6 或 0.2.7
@@ -85,4 +85,4 @@ sidebar:
 4. 在进程运行期间读取其输出，或使用 `pod.exec` / `outputBuffer`。
 5. 为以快速模式运行的 next 项目添加 `@next/swc-wasm-nodejs`。
 6. 将 `/workspace/.webpod/cache/` 排除在导出与仓库之外；提交项目的 `.webpod/tools.json`。
-7. 任何回退到 0.3.0 之前，先发布 `workspace: { packs: false }`（自 0.3.2 起 Safari、iOS 与 Firefox 默认打包）。
+7. 任何回退到 0.3.0 之前，先发布 `workspace: { packs: false }`（自 0.3.2 起 Safari、iOS 与 Firefox 默认打包，自 0.5 起 Chromium 也默认打包）。

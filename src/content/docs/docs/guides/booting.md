@@ -53,14 +53,17 @@ const pod = await bootPod({
 | `cpus` | the boot snapshot's, else 1 | vCPUs; more than 1 requires cross-origin isolation |
 | `dataSize` | 2 GiB | data disk size in bytes; the quota used follows what the guest writes |
 | `cmdline` | the boot snapshot's | extra kernel arguments |
-| `boot` | the image's boot snapshot | a boot snapshot URL, or `false` for a cold boot |
+| `boot` | the image's boot snapshot | a boot snapshot URL (or several: variants of other guest RAMs, below), or `false` for a cold boot |
+| `bootSnapshotResume` | the first boot | `"always"`: resume the boot snapshot at every boot (below) |
 | `workspace` | `true` | the shared `/workspace`; `false` for none |
 | `network` | guest networking on | `NetworkOptions` ([Networking](/docs/guides/networking/)), or `false` for none |
 | `fs` | | extra FS Worker init fields, e.g. `{ restore: "snapshot-name" }` |
 | `hostExec` | off | host processes ([Host processes](/docs/guides/host-exec/)) |
 | `tools` | the image's | tool packages the pod gets launchers for ([Tool packages](/docs/guides/tools/)) |
 | `executionOrigin` | the plugin's | `false` boots in this page even when the plugin has an execution origin |
-| `onLog`, `onConsole` | warnings to the console | engine and Worker logs; the guest console's bytes from the first one |
+| `waitFor` | `"guest"` | `"host"` or `"workspace"`: resolve before the guest is up (below) |
+| `ephemeral` | | `true` or `{ maxBytes?, cache? }`: keep nothing of the pod ([Files and snapshots](/docs/guides/files/#ephemeral-pods)) |
+| `onLog`, `onConsole` | warnings to the console | the engine's, the FS and net Workers' and host-exec's logs (`hostExec.onLog` takes host-exec's instead); the guest console's bytes from the first one |
 
 The plugin's own options are in the [Vite plugin reference](/docs/reference/vite-plugin/).
 
@@ -95,6 +98,32 @@ const pod = await Pod.boot({
 - `workspace: {}` gives the pod the shared `/workspace`. The built-in images' boot snapshots were taken with it.
 
 All of `Pod.boot`'s options are in the [SDK reference](/docs/reference/sdk/#bootoptions).
+
+## Before the guest is up
+
+`Pod.boot` resolves once the guest is up. With `waitFor: "host"` it resolves as soon as the pod's own side is ready (the FS Worker with the workspace, the net Worker, host processes), while the engine boots on, so an editor can show the file tree and start host processes (`node`, `npm`, a Node extension host) before Linux has booted:
+
+```js
+const pod = await bootPod({ image: "node-fast", hostExec: { node: true }, waitFor: "host" });
+pod.guestState; // "booting"
+await pod.fs.readdir("/workspace"); // now: the FS Worker's
+const server = pod.spawn("node", ["server.js"], { cwd: "/workspace/app" }); // now: a host process
+const git = pod.exec("git", ["status"]); // waits for the guest, then runs there
+await pod.ready.guest; // the guest is up: pod.guestState is "ready"
+```
+
+Until the guest is up, what needs it waits for it: `pod.fs` outside the workspace, processes that run in the guest (any command but node, npm and npx, and a wpm tool's, which the image's listing of its `PATH` routes to the host: [Host processes](/docs/guides/host-exec/#before-the-guest-is-up), "Before the guest is up"; a `pty`), snapshots. A connection to a port only the guest could serve is refused (`ECONNREFUSED`). If the guest does not come up, `pod.ready.guest` rejects with the error `Pod.boot` would have rejected with, `pod.guestState` is `"failed"`, every call that needs the guest rejects with the same error, and the workspace and host processes go on until `pod.dispose()`. A waiting call has no timeout of its own: race `pod.ready.guest` against one if you need it. Details: [design/staged-boot.md](https://github.com/webpodjs/webpod/blob/main/docs/design/staged-boot.md).
+
+**The workspace first** (`waitFor: "workspace"`): `Pod.boot` resolves once the FS Worker serves the workspace (and `$HOME` and `/tmp`, when it serves them), before the net Worker and host processes. On a slow network the editor's file tree then shows up sooner, because the net Worker's download no longer shares the link with the FS Worker's: about 1.4 s sooner at 10 Mbit/s and 6 s sooner at 2 Mbit/s, while host processes come about as late as with `"host"`. `pod.fs` on the workspace works at once, `watch` included. Processes, `pod.net` and `pod.tools` wait for `pod.ready.host`, and `pod.hostExec.status.node` is `"starting"` until then. A process spawned meanwhile starts once the host stage is done; its `runner` is `undefined` until then.
+
+```js
+const pod = await bootPod({ image: "node-fast", hostExec: { node: true }, waitFor: "workspace" });
+await pod.fs.readdir("/workspace"); // now
+pod.hostExec.status.node; // "starting"
+await pod.ready.host; // host processes, pod.net: as after waitFor "host"
+```
+
+If the host stage fails (the net Worker does not start), `pod.ready.host` rejects with its error. So do the processes and connections waiting for it, and `pod.ready.guest`. The workspace goes on, so an app can say "terminal unavailable" and keep its editor. An execution origin from before 0.5 cannot boot this way: `Pod.boot` rejects at once with `UNSUPPORTED` (its message starts `UNSUPPORTED: waitFor "workspace":`), and `waitFor: "host"` boots there.
 
 ## Cross-origin isolation
 
@@ -138,6 +167,10 @@ const f = await detectFeatures();
 
 When the FS Worker reports a data disk that was never written (a new pod), the SDK imports the boot snapshot (only the chunks it lacks), restores the data disk from it and resumes the engine from it. If anything does not match (the engine build, memory, kernel command line, devices or image), the pod boots cold. Memory, vCPUs and the kernel command line left to their defaults come from the snapshot's `boot.json` on every boot of the pod, so the machine matches it.
 
+On phones and tablets the pod takes the image's boot snapshot of less guest RAM when the image has one (webpod-images' `node-fast` and `node`: `boot-384m/`, 384 MiB instead of 1 GiB; the guest's memory is most of a pod's, and a page there has little): the SDK chooses among `bootSnapshot`'s URLs, the one of `memory` when the app gives it. The Vite plugin serves an image's variants (`boot-<ram>/`) and `bootPod` passes them all.
+
+Only the first boot resumes: the pod's later boots are cold, as its data disk has changed since. With `bootSnapshotResume: "always"` (`bootPod`'s, or `engine.bootSnapshotResume`) every boot resumes, on the snapshot's data disk again each time: **what the guest changed in its root file system outside the shares (`/workspace`, `$HOME`, `/tmp`) is discarded at each boot** (`apk add`, `npm i -g`, files elsewhere). It needs a workspace without `localPaths` (as host processes have it); with some the pod boots cold.
+
 Make one for an image of your own with `webpod-build snapshot` ([Images](/docs/guides/images/#boot-snapshots)).
 
 ## How long a boot takes
@@ -145,12 +178,13 @@ Make one for an image of your own with `webpod-build snapshot` ([Images](/docs/g
 - The engine's download (its wasm and guest package, about 29 MB) and a boot snapshot's import (27 MB for the node image) happen once, then come from the browser's cache and OPFS.
 - With a boot snapshot, a new pod is ready in a few seconds; a cold boot of Linux takes about 20 s.
 - To start the engine earlier, e.g. on page load, pass `engine.prepared: PodHost.prepare({ manifestUrl, memoryBytes })`; a prepared engine serves one boot.
+- On a slow network, serve the files over HTTP/2 or HTTP/3: the guest's downloads go at low priority and host processes' at high, so host processes start first. From 0.5 the engine's guest package and npm's tree have gzip copies and node's lib comes in parts, about 30 MB less on a first open ([Deploying](/docs/guides/deployment/#headers)).
 
-Downloads are not timed: the engine's download fails only when it makes no progress for `engine.downloadStallMs` (default 30 s). Boot and command timeouts (`engine.engineTimeoutMs`, default 60 s; `engine.bootTimeoutMs`, default 120 s) count visible time only: a hidden page does not count. A boot that fails says how far it got, e.g. `guest agent did not say hello (its last step: console: webpod: formatting /dev/vdb, at 12.3 s)`.
+Downloads are not timed: the engine's download fails only when it makes no progress for `engine.downloadStallMs` (default 30 s). Boot and command timeouts (`engine.engineTimeoutMs`, default 60 s; `engine.bootTimeoutMs`, default 120 s) count only the time the page is visible and its main thread free: neither a hidden page nor a long task of the app's counts ([Execution origin](/docs/guides/execution-origin/), "A busy main thread"). A boot that fails says how far it got, e.g. `guest agent did not say hello (its last step: console: webpod: formatting /dev/vdb, at 12.3 s)`.
 
 ## Disposing
 
-Call `await pod.dispose()` when the pod is no longer needed: it stops the engine and resolves once the FS Worker has flushed pending writes. Further calls on the pod fail with `DISPOSED`. The pod also flushes the guest and the FS Worker when the page is hidden or goes away (`pagehide`).
+Call `await pod.dispose()` when the pod is no longer needed: it stops the engine and resolves once the FS Worker has flushed pending writes. Further calls on the pod fail with `DISPOSED`. The pod also flushes the guest and the FS Worker when the page is hidden or goes away (`pagehide`). `pod.dispose({ deleteStorage: true })` deletes its storage too ([Files and snapshots](/docs/guides/files/#listing-and-deleting-pods)). A page that goes into the back/forward cache lets go of its pod ([Browser support and storage](/docs/guides/browser-support/#pages-in-the-backforward-cache)).
 
 ## Several pods
 
