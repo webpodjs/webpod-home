@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import starlightLinksValidator from "starlight-links-validator";
 
 export default defineConfig({
   site: "https://webpodjs.com",
@@ -23,6 +24,8 @@ export default defineConfig({
         baseUrl: "https://github.com/webpodjs/webpod-home/edit/main/",
       },
       customCss: ["./src/styles/theme.css"],
+      // npm run build fails on a broken internal link (a page, or a heading's anchor).
+      plugins: [starlightLinksValidator()],
       sidebar: [
         { label: "Overview", translations: { "zh-CN": "概览" }, link: "/docs/" },
         {
