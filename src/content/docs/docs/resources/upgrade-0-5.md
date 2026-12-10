@@ -22,7 +22,7 @@ This page covers what an app built on 0.4.x needs to change, or should know, whe
 
 ## Smaller first downloads
 
-- **Two gzip copies to serve** (about 29 MB less on a first open): the engine's guest package, `engine/webpod-guest.data.gz` (in 0.5's engine dist, listed in its `engine-manifest.json`), and npm's tree for host processes, `host-exec/tree.bin.gz` (`vite build` writes it next to `hostExec.tree`; otherwise `gzip -9 -k tree.bin`). Serve them as they are, without `Content-Encoding` ([Deploying](/docs/guides/deployment/#headers), "Headers"). Without them the files themselves are fetched, as in 0.4.
+- **Two gzip copies to serve** (about 29 MB less on a first open): the engine's guest package, `engine/webpod-guest.data.gz` (in 0.5's engine dist, listed in its `engine-manifest.json`), and npm's tree for host processes, `host-exec/tree.bin.gz` (`vite build` writes it next to `hostExec.tree`; otherwise `gzip -9 -k tree.bin`). Serve them as they are, without `Content-Encoding` ([Deploying](/docs/guides/deployment/#headers), "Headers"). Without them the files themselves are fetched, as in 0.4. The engine dist also has a ROM package, `engine/webpod-guest-roms.data` (with `webpod-guest-roms.data.gz`, `webpod-guest-roms-load.js` and `webpod-guest-roms-load.mjs`), which a resume from a snapshot loads instead of the guest package: a deployment that lists its files serves them too. Without it a resume loads the whole guest package, as in 0.4.
 - **Node's lib in parts**: host-exec's `node-lib.json` has what processes commonly compile (4.5 MB, 1.0 MB gzipped, against 8.6 and 2.4 MB in 0.4), and the rest of Node's lib is in files next to it, `node-lib-*.json` (TypeScript's type stripping, acorn, the REPL, the test runner, QUIC), which the page fetches when a process first needs one and once it is idle. A deployment that copies host-exec's `dist/` whole, as the Vite plugin and webpodexec.top do, has them. One that lists its files must add them: without one, a process that needs it falls back to the guest ([Host processes](/docs/guides/host-exec/)).
 
 ## Booting
@@ -31,6 +31,7 @@ This page covers what an app built on 0.4.x needs to change, or should know, whe
   - `HostExecStatus.node` may be `"starting"`, but only with it. A `switch` over `node` that TypeScript checks for exhaustiveness needs that case.
   - `pod.ready` gains `workspace`.
 - **A net Worker of your own** (`netWorker(url)` with another script): the SDK may send `start` later than at the boot's start. 0.5's net Worker fetches its wasm at that first message rather than as it loads.
+- **A pod's later boots resume its image's boot snapshot too**, on the pod's own data disk, instead of booting cold: 0.5's snapshots are taken before the data disk is mounted. A pod's first boot on 0.5 is still cold, from its cached image, and fetches the new snapshot in the background; the boots after it resume. They need a data disk of the snapshot's size: with a `dataSize` other than 2 GiB (`bootPod`'s default, `webpod-build snapshot`'s `--data`) the pod boots cold, first boot included, and the log says why. Use 0.5's SDK with 0.5's engine: an older SDK does not send the go its initramfs waits for, so each of its boots takes 3 s longer, and its later boots stay cold.
 
 ## The execution origin
 
@@ -48,5 +49,5 @@ This page covers what an app built on 0.4.x needs to change, or should know, whe
 
 ## Images and host processes
 
-- **Images of your own** get 0.5's agent for host processes' unix sockets to reach the guest: with an older one, a unix socket connects host processes only, as in 0.4. Read-only trees reach the guest only from an image built with the `webpod-trees` share (`webpod-build build --share webpod-trees`), whose boot snapshot has it.
+- **Images of your own** get 0.5's agent for host processes' unix sockets to reach the guest: with an older one, a unix socket connects host processes only, as in 0.4. Read-only trees reach the guest only from an image built with the `webpod-trees` share (`webpod-build build --share webpod-trees`), whose boot snapshot has it. Make their boot snapshots again with 0.5's `webpod-build snapshot` and 0.5's engine (it refuses an older one), with `--data` the size your pods' data disks have.
 - **A host process's synchronous file call spins up to 50 µs** for its reply before it sleeps, which keeps a core busy meanwhile. `hostExec: { workerOptions: { clientSpinUs: 0 } }` sleeps at once, as in 0.4.

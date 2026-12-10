@@ -42,7 +42,7 @@ The built-in images are `base` (Alpine), `node` (Node.js 22, npm, yarn, pnpm thr
 
 ### Boot snapshot
 
-A released image carries a **boot snapshot** (`boot/`): the memory and devices of a pod that has booted and whose agent is ready. A new pod resumes it instead of booting Linux, so it is ready in a few seconds instead of about 20. A boot snapshot is bound to the engine build it was made with: use the engine and the images of the same release, or the first boot is a cold one.
+A released image carries a **boot snapshot** (`boot/`): the memory and devices of a guest that has booted, held by its initramfs before the pod's data disk is mounted. A pod resumes it instead of booting Linux, at its first boot and at later ones (with its own data disk), so it is ready in a few seconds instead of about 20. A boot snapshot is bound to the engine build it was made with: use the engine and the images of the same release, or the first boot is a cold one.
 
 ## Storage
 

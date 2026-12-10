@@ -13,7 +13,7 @@ A WebPod app is made of three parts that must come from the **same release**:
 2. **The emulation engine**: `webpod-engine-qemu-wasm-<version>.tar.zst` from webpodjs/webpod's release (GPL-2.0, distributed separately).
 3. **Container images**: the built-in images (`base`, `node`, `node-fast`, `python`) from webpodjs/webpod-images' release of the same version, or images of your own built with `webpod-build` ([Images](/docs/guides/images/)).
 
-A released image includes a boot snapshot bound to that release's engine build, so a pod's first boot resumes in a few seconds instead of a cold Linux boot of about 20 s; with another engine build it boots cold. Where to download everything: [Quick start](/docs/start/quickstart/) and [Deploying](/docs/guides/deployment/#release-assets).
+A released image includes a boot snapshot bound to that release's engine build, so a pod's boots resume in a few seconds instead of a cold Linux boot of about 20 s; with another engine build it boots cold. Where to download everything: [Quick start](/docs/start/quickstart/) and [Deploying](/docs/guides/deployment/#release-assets).
 
 ## With the Vite plugin
 
@@ -54,7 +54,7 @@ const pod = await bootPod({
 | `dataSize` | 2 GiB | data disk size in bytes; the quota used follows what the guest writes |
 | `cmdline` | the boot snapshot's | extra kernel arguments |
 | `boot` | the image's boot snapshot | a boot snapshot URL (or several: variants of other guest RAMs, below), or `false` for a cold boot |
-| `bootSnapshotResume` | the first boot | `"always"`: resume the boot snapshot at every boot (below) |
+| `bootSnapshotResume` | `"first"` | `"always"`: every boot resumes on the snapshot's data disk again (below) |
 | `workspace` | `true` | the shared `/workspace`; `false` for none |
 | `network` | guest networking on | `NetworkOptions` ([Networking](/docs/guides/networking/)), or `false` for none |
 | `fs` | | extra FS Worker init fields, e.g. `{ restore: "snapshot-name" }` |
@@ -165,11 +165,11 @@ const f = await detectFeatures();
 
 ## Boot snapshots
 
-When the FS Worker reports a data disk that was never written (a new pod), the SDK imports the boot snapshot (only the chunks it lacks), restores the data disk from it and resumes the engine from it. If anything does not match (the engine build, memory, kernel command line, devices or image), the pod boots cold. Memory, vCPUs and the kernel command line left to their defaults come from the snapshot's `boot.json` on every boot of the pod, so the machine matches it.
+When the FS Worker reports a data disk that was never written (a new pod), the SDK imports the boot snapshot (only the chunks it lacks), restores the data disk from it and resumes the engine from it. A later boot resumes it too, on the pod's own data disk (0.5's snapshots are taken before the data disk is mounted). If anything does not match (the engine build, memory, kernel command line, devices or image), the pod boots cold. Memory, vCPUs and the kernel command line left to their defaults come from the snapshot's `boot.json` on every boot of the pod, so the machine matches it.
 
 On phones and tablets the pod takes the image's boot snapshot of less guest RAM when the image has one (webpod-images' `node-fast` and `node`: `boot-384m/`, 384 MiB instead of 1 GiB; the guest's memory is most of a pod's, and a page there has little): the SDK chooses among `bootSnapshot`'s URLs, the one of `memory` when the app gives it. The Vite plugin serves an image's variants (`boot-<ram>/`) and `bootPod` passes them all.
 
-Only the first boot resumes: the pod's later boots are cold, as its data disk has changed since. With `bootSnapshotResume: "always"` (`bootPod`'s, or `engine.bootSnapshotResume`) every boot resumes, on the snapshot's data disk again each time: **what the guest changed in its root file system outside the shares (`/workspace`, `$HOME`, `/tmp`) is discarded at each boot** (`apk add`, `npm i -g`, files elsewhere). It needs a workspace without `localPaths` (as host processes have it); with some the pod boots cold.
+A later boot resumes from the snapshot in the pod's storage. A pod that does not have it there yet (its first boot after an update of the image) boots cold from the image it has cached, and fetches the snapshot in the background for its next boot. The data disk must have the snapshot's size (2 GiB, `bootPod`'s default); with another size the pod boots cold. The snapshots of 0.4's images and earlier were taken with the data disk mounted: only a pod's first boot resumes them. With `bootSnapshotResume: "always"` (`bootPod`'s, or `engine.bootSnapshotResume`) every boot resumes on the snapshot's data disk again: **what the guest changed in its root file system outside the shares (`/workspace`, `$HOME`, `/tmp`) is discarded at each boot** (`apk add`, `npm i -g`, files elsewhere). It needs a workspace without `localPaths` (as host processes have it); with some, a 0.5 snapshot resumes on the pod's data disk as it is, an older one boots cold.
 
 Make one for an image of your own with `webpod-build snapshot` ([Images](/docs/guides/images/#boot-snapshots)).
 

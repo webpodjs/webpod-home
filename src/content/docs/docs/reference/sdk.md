@@ -56,7 +56,7 @@ Boots a pod and resolves once its guest agent answers (and the shared workspace 
 | `fs` | | the FS Worker: `() => fsWorker(url, init)` (a factory: the engine starts while it opens its volumes, and a failed boot snapshot can fall back to a cold boot), or an awaited attachment |
 | `net` | | the net Worker: `netWorker(url, options?)`; also gives previews and `pod.fetch` |
 | `bootSnapshot` | | URL of a published boot snapshot (`<image>/boot/`), resumed by a new pod, or several: an image's variants of other guest RAMs (`boot-384m/`), of which the one of `memory` is taken, else on a phone or tablet the one of the least memory; needs `fs` as a factory |
-| `bootSnapshotResume` | `"first"` | `"always"`: resume the boot snapshot at every boot, on its data disk again, which discards what the guest changed outside the shares |
+| `bootSnapshotResume` | `"first"` | `"always"`: every boot resumes the boot snapshot on its data disk again, which discards what the guest changed outside the shares (by default a later boot resumes a 0.5 snapshot on the pod's own disk) |
 | `snapshot`, `snapshotFallback` | | resume a memory snapshot (`pod.backend.snapshotMemory(name)`); falls back to a cold boot unless `snapshotFallback: false` |
 | `cmdline` | a boot snapshot's | extra kernel command line |
 | `freezePaths` | `["/data"]` | file systems frozen around a disk snapshot |

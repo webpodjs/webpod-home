@@ -81,7 +81,7 @@ import webpod from "@webpodjs/vite-plugin";
 | `dataSize` | 2 GiB | 数据盘大小，字节 |
 | `cmdline` | 启动快照的值（`init_on_free=1`），否则无 | 额外的内核参数 |
 | `boot` | 镜像的 `boot/` 及其变体（`boot-<ram>/`） | 新 pod 使用的启动快照 URL，也可以是多个；`false` 表示不使用 |
-| `bootSnapshotResume` | `"first"` | `"always"`：每次启动都恢复启动快照（[启动 pod](/zh-cn/docs/guides/booting/#启动快照)） |
+| `bootSnapshotResume` | `"first"` | `"always"`：每次启动都重新使用快照的数据盘恢复（[启动 pod](/zh-cn/docs/guides/booting/#启动快照)） |
 | `workspace` | `true` | 共享的 `/workspace`；`false` 表示不使用 |
 | `network` | 开启客户机网络 | `NetworkOptions`；`false` 表示无网络 |
 | `fs` | | 额外的 FS Worker 初始化字段（`restore`、`workspace` 等） |

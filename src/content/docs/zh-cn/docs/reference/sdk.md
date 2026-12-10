@@ -56,7 +56,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `fs` | | FS Worker：`() => fsWorker(url, init)`（工厂函数：引擎在它打开卷的同时启动，启动快照失败时可回退到冷启动），或已 await 的附件 |
 | `net` | | net Worker：`netWorker(url, options?)`；同时提供预览和 `pod.fetch` |
 | `bootSnapshot` | | 已发布启动快照（`<image>/boot/`）的 URL，由新 pod 恢复；也可以是多个：镜像在其他客户机内存下的变体（`boot-384m/`），取与 `memory` 对应的那个，否则在手机或平板上取内存最小的那个；需要以工厂函数形式提供 `fs` |
-| `bootSnapshotResume` | `"first"` | `"always"`：每次启动都恢复启动快照，并重新使用它的数据盘，这会丢弃客户机在共享目录之外所做的修改 |
+| `bootSnapshotResume` | `"first"` | `"always"`：每次启动都重新使用启动快照的数据盘恢复，这会丢弃客户机在共享目录之外所做的修改（默认情况下，之后的启动以 pod 自己的数据盘恢复 0.5 的快照） |
 | `snapshot`、`snapshotFallback` | | 恢复内存快照（`pod.backend.snapshotMemory(name)`）；除非 `snapshotFallback: false`，否则失败时回退到冷启动 |
 | `cmdline` | 启动快照的值 | 额外的内核命令行 |
 | `freezePaths` | `["/data"]` | 磁盘快照期间冻结的文件系统 |

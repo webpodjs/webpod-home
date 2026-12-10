@@ -42,7 +42,7 @@ sidebar:
 
 ### 首次启动要约 20 秒
 
-pod 进行了冷启动，而没有恢复镜像的启动快照。请检查引擎和镜像是否来自同一个版本（webpod-images 的 `images.json` 列出了每个快照所绑定的引擎）、镜像目录中是否有 `boot/`，以及 pod 的配置是否与快照一致（内存、内核命令行、设备、`/workspace`）。配置 `onLog` 后，SDK 会说明冷启动的原因。只有新 pod 才会恢复启动快照；已经有数据盘的 pod 会从数据盘启动，除非设置 `bootSnapshotResume: "always"`：它每次启动都会恢复快照，并丢弃客户机在共享目录之外所做的修改（[启动 pod](/zh-cn/docs/guides/booting/#启动快照)）。在慢速网络上，`waitFor: "workspace"` 或 `"host"` 能让应用在客户机就绪之前就使用工作区和宿主进程（[启动 pod](/zh-cn/docs/guides/booting/#客户机就绪之前)）。
+pod 进行了冷启动，而没有恢复镜像的启动快照。请检查引擎和镜像是否来自同一个版本（webpod-images 的 `images.json` 列出了每个快照所绑定的引擎）、镜像目录中是否有 `boot/`，以及 pod 的配置是否与快照一致（内存、内核命令行、设备、`/workspace`）。配置 `onLog` 后，SDK 会说明冷启动的原因。已经有数据盘的 pod 只会从其存储中的快照恢复，且数据盘大小须与快照的相同：镜像更新后的首次启动是冷启动，并会获取快照供下次使用。0.4 及更早版本镜像的快照只在 pod 的首次启动时恢复（[启动 pod](/zh-cn/docs/guides/booting/#启动快照)）。在慢速网络上，`waitFor: "workspace"` 或 `"host"` 能让应用在客户机就绪之前就使用工作区和宿主进程（[启动 pod](/zh-cn/docs/guides/booting/#客户机就绪之前)）。
 
 ### 客户机中的请求因网络或 CORS 错误而失败
 

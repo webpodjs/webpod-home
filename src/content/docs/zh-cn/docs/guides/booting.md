@@ -13,7 +13,7 @@ sidebar:
 2. **仿真引擎**：webpodjs/webpod 发布中的 `webpod-engine-qemu-wasm-<version>.tar.zst`（GPL-2.0，单独分发）。
 3. **容器镜像**：webpodjs/webpod-images 同版本发布中的内置镜像（`base`、`node`、`node-fast`、`python`），或用 `webpod-build` 构建的自有镜像（[镜像](/zh-cn/docs/guides/images/)）。
 
-发布的镜像包含一个绑定到该版本引擎构建的启动快照，因此 pod 的首次启动只需几秒即可恢复，而不是约 20 秒的 Linux 冷启动；换用其他引擎构建时则会冷启动。从哪里下载这些内容：见[快速开始](/zh-cn/docs/start/quickstart/)和[部署](/zh-cn/docs/guides/deployment/#发布资产)。
+发布的镜像包含一个绑定到该版本引擎构建的启动快照，因此 pod 启动只需几秒即可恢复，而不是约 20 秒的 Linux 冷启动；换用其他引擎构建时则会冷启动。从哪里下载这些内容：见[快速开始](/zh-cn/docs/start/quickstart/)和[部署](/zh-cn/docs/guides/deployment/#发布资产)。
 
 ## 使用 Vite 插件
 
@@ -54,7 +54,7 @@ const pod = await bootPod({
 | `dataSize` | 2 GiB | 数据盘大小（字节）；占用的配额取决于客户机实际写入的数据 |
 | `cmdline` | 启动快照的值 | 额外的内核参数 |
 | `boot` | 镜像的启动快照 | 启动快照的 URL（也可以是多个：其他客户机内存的变体，见下文），或 `false` 表示冷启动 |
-| `bootSnapshotResume` | 仅首次启动 | `"always"`：每次启动都恢复启动快照（见下文） |
+| `bootSnapshotResume` | `"first"` | `"always"`：每次启动都重新使用快照的数据盘恢复（见下文） |
 | `workspace` | `true` | 共享的 `/workspace`；`false` 表示不使用 |
 | `network` | 开启客户机网络 | `NetworkOptions`（[网络](/zh-cn/docs/guides/networking/)），或 `false` 表示无网络 |
 | `fs` | | 额外的 FS Worker 初始化字段，例如 `{ restore: "snapshot-name" }` |
@@ -165,11 +165,11 @@ const f = await detectFeatures();
 
 ## 启动快照
 
-当 FS Worker 报告数据盘从未被写入过（即新 pod）时，SDK 会导入启动快照（只导入缺少的分块），用它恢复数据盘，并从它恢复引擎。只要有任何一项不匹配（引擎构建、内存、内核命令行、设备或镜像），pod 就会冷启动。保持默认值的内存、vCPU 和内核命令行在每次启动时都取自快照的 `boot.json`，从而使机器与快照一致。
+当 FS Worker 报告数据盘从未被写入过（即新 pod）时，SDK 会导入启动快照（只导入缺少的分块），用它恢复数据盘，并从它恢复引擎。之后的启动也会从它恢复，使用 pod 自己的数据盘（0.5 的快照在挂载数据盘之前拍摄）。只要有任何一项不匹配（引擎构建、内存、内核命令行、设备或镜像），pod 就会冷启动。保持默认值的内存、vCPU 和内核命令行在每次启动时都取自快照的 `boot.json`，从而使机器与快照一致。
 
 在手机和平板上，如果镜像带有客户机内存更小的启动快照，pod 会使用它（webpod-images 的 `node-fast` 和 `node`：`boot-384m/`，384 MiB 而不是 1 GiB；客户机内存占 pod 内存的大头，而这类设备上页面可用的内存很少）：SDK 会在 `bootSnapshot` 的多个 URL 中选择，应用给出 `memory` 时选与之对应的那个。Vite 插件会提供镜像的这些变体（`boot-<ram>/`），`bootPod` 会把它们全部传入。
 
-只有首次启动会恢复快照：之后的启动都是冷启动，因为 pod 的数据盘在那之后已经改变。设置 `bootSnapshotResume: "always"`（`bootPod` 的选项，或 `engine.bootSnapshotResume`）后，每次启动都会恢复快照，并且每次都重新使用快照的数据盘：**客户机在共享目录（`/workspace`、`$HOME`、`/tmp`）以外对其根文件系统所做的修改，每次启动都会被丢弃**（`apk add`、`npm i -g`、其他位置的文件）。它要求工作区没有 `localPaths`（宿主进程使用的就是这种工作区）；有 `localPaths` 时 pod 会冷启动。
+之后的启动从 pod 存储中的快照恢复。尚未存有快照的 pod（镜像更新后的首次启动）会使用已缓存的镜像冷启动，并在后台获取快照，供下次启动使用。数据盘的大小必须与快照的相同（2 GiB，即 `bootPod` 的默认值）；大小不同时 pod 冷启动。0.4 及更早版本镜像的快照是在挂载数据盘之后拍摄的：只有 pod 的首次启动能从它恢复。设置 `bootSnapshotResume: "always"`（`bootPod` 的选项，或 `engine.bootSnapshotResume`）后，每次启动都重新使用快照的数据盘恢复：**客户机在共享目录（`/workspace`、`$HOME`、`/tmp`）以外对其根文件系统所做的修改，每次启动都会被丢弃**（`apk add`、`npm i -g`、其他位置的文件）。它要求工作区没有 `localPaths`（宿主进程使用的就是这种工作区）；有 `localPaths` 时，0.5 的快照以 pod 现有的数据盘恢复，更早的快照则冷启动。
 
 为自己的镜像制作启动快照，请使用 `webpod-build snapshot`（[镜像](/zh-cn/docs/guides/images/#启动快照)）。
 

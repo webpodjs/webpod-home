@@ -22,7 +22,7 @@ sidebar:
 
 ## 更小的首次下载
 
-- **需要提供两个 gzip 副本**（首次打开约少下载 29 MB）：引擎的客户机包 `engine/webpod-guest.data.gz`（在 0.5 的引擎 dist 中，并列在其 `engine-manifest.json` 里），以及宿主进程使用的 npm 只读树 `host-exec/tree.bin.gz`（`vite build` 会把它写在 `hostExec.tree` 旁边；否则用 `gzip -9 -k tree.bin` 生成）。请按原样提供，不要带 `Content-Encoding`（[部署](/zh-cn/docs/guides/deployment/#响应头)，“响应头”）。没有它们时会直接获取文件本身，与 0.4 相同。
+- **需要提供两个 gzip 副本**（首次打开约少下载 29 MB）：引擎的客户机包 `engine/webpod-guest.data.gz`（在 0.5 的引擎 dist 中，并列在其 `engine-manifest.json` 里），以及宿主进程使用的 npm 只读树 `host-exec/tree.bin.gz`（`vite build` 会把它写在 `hostExec.tree` 旁边；否则用 `gzip -9 -k tree.bin` 生成）。请按原样提供，不要带 `Content-Encoding`（[部署](/zh-cn/docs/guides/deployment/#响应头)，“响应头”）。没有它们时会直接获取文件本身，与 0.4 相同。引擎 dist 中还有一个 ROM 包 `engine/webpod-guest-roms.data`（以及 `webpod-guest-roms.data.gz`、`webpod-guest-roms-load.js` 和 `webpod-guest-roms-load.mjs`），从快照恢复时会改为加载它而不是客户机包：逐个列出文件的部署也要提供它们。没有它时，恢复会像 0.4 一样加载完整的客户机包。
 - **Node 的 lib 分为多个文件**：host-exec 的 `node-lib.json` 包含进程常用的部分（4.5 MB，gzip 后 1.0 MB；0.4 中为 8.6 MB 和 2.4 MB），Node 的 lib 的其余部分放在它旁边的 `node-lib-*.json` 文件中（TypeScript 的类型剥离、acorn、REPL、测试运行器、QUIC），页面在某个进程首次需要其中一个时获取它，并在空闲时获取全部。像 Vite 插件和 webpodexec.top 那样完整复制 host-exec 的 `dist/` 的部署已经包含它们。逐个列出文件的部署必须加上它们：缺少某个文件时，需要它的进程会回退到客户机中运行（[宿主进程](/zh-cn/docs/guides/host-exec/)）。
 
 ## 启动
@@ -31,6 +31,7 @@ sidebar:
   - `HostExecStatus.node` 可能为 `"starting"`，但仅在使用它时出现。由 TypeScript 检查穷尽性的、针对 `node` 的 `switch` 需要加上这一分支。
   - `pod.ready` 新增了 `workspace`。
 - **自定义的 net Worker**（使用其他脚本的 `netWorker(url)`）：SDK 发送 `start` 的时间可能晚于启动开始时。0.5 的 net Worker 在收到第一条这类消息时才获取其 wasm，而不是在加载时获取。
+- **pod 之后的启动也会从镜像的启动快照恢复**，使用 pod 自己的数据盘，而不再冷启动：0.5 的快照在挂载数据盘之前拍摄。pod 在 0.5 上的第一次启动仍是冷启动（使用已缓存的镜像），并在后台获取新快照；之后的启动都会从快照恢复。它们要求数据盘与快照的大小相同：`dataSize` 不是 2 GiB（`bootPod` 的默认值，即 `webpod-build snapshot` 的 `--data`）时，pod 冷启动（首次启动也是如此），日志会说明原因。请将 0.5 的 SDK 与 0.5 的引擎一起使用：旧版 SDK 不会发送其 initramfs 等待的 go，因此每次启动都会多花 3 秒，之后的启动也仍是冷启动。
 
 ## 执行源
 
@@ -48,5 +49,5 @@ sidebar:
 
 ## 镜像与宿主进程
 
-- **自己的镜像**需要 0.5 的 agent，宿主进程的 unix 套接字才能到达客户机：使用旧 agent 时，unix 套接字只在宿主进程之间连接，与 0.4 相同。只有用 `webpod-trees` 共享构建的镜像（`webpod-build build --share webpod-trees`，其启动快照中包含该共享），只读树才会进入客户机。
+- **自己的镜像**需要 0.5 的 agent，宿主进程的 unix 套接字才能到达客户机：使用旧 agent 时，unix 套接字只在宿主进程之间连接，与 0.4 相同。只有用 `webpod-trees` 共享构建的镜像（`webpod-build build --share webpod-trees`，其启动快照中包含该共享），只读树才会进入客户机。请用 0.5 的 `webpod-build snapshot` 和 0.5 的引擎重新制作它们的启动快照（它拒绝更早的引擎），`--data` 设为你的 pod 数据盘的大小。
 - **宿主进程的同步文件调用在休眠前最多自旋 50 µs** 等待回复，这段时间会占用一个 CPU 核心。`hostExec: { workerOptions: { clientSpinUs: 0 } }` 会立即休眠，与 0.4 相同。

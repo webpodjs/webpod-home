@@ -81,7 +81,7 @@ For types, add `/// <reference types="@webpodjs/vite-plugin/client" />` (or `"ty
 | `dataSize` | 2 GiB | data disk size, bytes |
 | `cmdline` | the boot snapshot's (`init_on_free=1`), else none | extra kernel arguments |
 | `boot` | the image's `boot/` and its variants (`boot-<ram>/`) | a boot snapshot URL for a new pod, or several; `false` for none |
-| `bootSnapshotResume` | `"first"` | `"always"`: resume the boot snapshot at every boot ([Booting](/docs/guides/booting/#boot-snapshots)) |
+| `bootSnapshotResume` | `"first"` | `"always"`: every boot resumes on the snapshot's data disk again ([Booting](/docs/guides/booting/#boot-snapshots)) |
 | `workspace` | `true` | the shared `/workspace`; `false` for none |
 | `network` | guest networking on | `NetworkOptions`; `false` for none |
 | `fs` | | extra FS Worker init fields (`restore`, `workspace`, ...) |
