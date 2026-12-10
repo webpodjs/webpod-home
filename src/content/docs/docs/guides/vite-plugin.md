@@ -36,8 +36,9 @@ const url = await pod.net.expose(3000, preview); // iframe.src = url
 | | |
 |---|---|
 | Isolation | `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` on the dev and preview servers (`isolation: false` to opt out). `require-corp` because Safari has no `credentialless`. |
-| Assets | Served under `<base>webpod/`: `engine/`, `fs-worker/`, `net-worker/`, `images/<name>/`, the SDK's preview service worker, with Range requests (images load lazily, chunk by chunk), correct MIME types (`application/wasm`) and `Cross-Origin-Resource-Policy`. |
-| Build | `vite build` copies them into `<outDir>/webpod/` (`copy: { images: false }` to host the images elsewhere, `copy: false` for none). |
+| Assets | Served under `<base>webpod/v<version>/`, the installed SDK's version, in webpodexec.top's layout: `engine/`, `fs-worker/`, `net-worker/`, `images/<name>/`, with Range requests (images load lazily, chunk by chunk), correct MIME types (`application/wasm`) and `Cross-Origin-Resource-Policy`. The SDK's preview service worker is served at `<base>webpod-sw.js`. |
+| Build | `vite build` copies them into `<outDir>/webpod/v<version>/` (`copy: { images: false }` to host the images elsewhere, `copy: false` for none). |
+| Caching | A new version changes the path of a release's files. `vite preview` (and a build's `dist-exec/_headers`) sends `Cache-Control: public, max-age=31536000, immutable` for `fs-worker/`, `net-worker/` and `host-exec/` when the installed package is a release at the SDK's version, and for npm's tree, whose URL carries its content hash; `engine/` and `images/`, your own directories, are revalidated, and so is everything under `vite dev`. |
 | `virtual:webpod` | `urls`, `images`, `preview` (options for `pod.net.expose`), `devRelay`, `executionOrigin` and `bootPod(options)`: FS Worker on the image, net Worker, `Pod.boot` with the engine, all through the SDK's public API. |
 | Preview origin | With `previewOrigin`, previews run on an origin of their own: on the next port under `vite dev` and `vite preview`, in `dist-preview/` for a build. |
 | Execution origin | With `executionOrigin`, `bootPod` boots pods in an origin of their own: port + 2 of the other loopback name under `vite dev` and `vite preview`, in `dist-exec/` for a build. |
@@ -100,11 +101,11 @@ webpod({ engine, images, executionOrigin: {                      // vite build
 ```
 
 - `vite dev` and `vite preview` serve it on port + 2 (`port` to choose) of the other loopback name, `127.0.0.1` for an app on `localhost` and the other way round: another site, as it must be. Only on this machine (it listens on 127.0.0.1).
-- `vite build` writes `outDir` (default `dist-exec/`): the SDK's `dist` as `sdk/` (with `exec-frame.html` and `webpod-exec.json` listing `hosts`), its own copy of the engine, Workers and images, and `_headers` (Netlify, Cloudflare Pages); other hosts need the same headers. Host it on another site than the app, at `url`.
+- `vite build` writes `outDir` (default `dist-exec/`): under `webpod/v<version>/`, the SDK's `dist` as `sdk/` (with `exec-frame.html` and `webpod-exec.json` listing `hosts`) and its own copy of the engine, Workers and images, and `_headers` (Netlify, Cloudflare Pages); other hosts need the same headers. Host it on another site than the app, at `url`: the frame is then `<url>webpod/v<version>/sdk/exec-frame.html`. That is webpodexec.top's layout, so `bootPod({ executionOrigin: "https://<host>/webpod/v<version>/sdk/exec-frame.html" })` boots in a copy of `dist-exec/` and on webpodexec.top alike.
 
 ## Host processes
 
-`hostExec` (experimental) serves @webpodjs/host-exec's node Worker under `<base>webpod/host-exec/` and, in the execution origin, under `host-exec/` with its CSP (`connect-src 'none'`: no request leaves it). `tree` is npm's read-only tree, a file (the release's `webpod-npm-tree-<version>.bin`), served as `host-exec/tree.bin`. With `hostExec` the plugin turns `executionOrigin` on unless it is `false`: the code npm installs then runs apart from the app.
+`hostExec` (experimental) serves @webpodjs/host-exec's node Worker under `<base>webpod/v<version>/host-exec/` and, in the execution origin, under its `webpod/v<version>/host-exec/` with its CSP (`connect-src 'none'`: no request leaves it). `tree` is npm's read-only tree, a file (the release's `webpod-npm-tree-<version>.bin`), served as `host-exec/tree.bin` (its URL with its content hash); a build writes its gzip copy next to it, `host-exec/tree.bin.gz`, which the SDK fetches first. With `hostExec` the plugin turns `executionOrigin` on unless it is `false`: the code npm installs then runs apart from the app.
 
 ```js
 webpod({ engine, images, hostExec: { tree: "./webpod/npm-tree.bin" } }) // + executionOrigin: { url, hosts } for a build

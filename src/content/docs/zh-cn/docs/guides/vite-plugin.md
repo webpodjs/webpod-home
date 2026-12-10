@@ -36,8 +36,9 @@ const url = await pod.net.expose(3000, preview); // iframe.src = url
 | | |
 |---|---|
 | 隔离 | 在开发服务器和预览服务器上发送 `Cross-Origin-Opener-Policy: same-origin` 和 `Cross-Origin-Embedder-Policy: require-corp`（`isolation: false` 可关闭）。使用 `require-corp` 是因为 Safari 不支持 `credentialless`。 |
-| 资源 | 在 `<base>webpod/` 下提供 `engine/`、`fs-worker/`、`net-worker/`、`images/<name>/` 和 SDK 的预览 service worker，支持 Range 请求（镜像按分块延迟加载）、正确的 MIME 类型（`application/wasm`）以及 `Cross-Origin-Resource-Policy`。 |
-| 构建 | `vite build` 把它们复制到 `<outDir>/webpod/`（`copy: { images: false }` 表示镜像另行托管，`copy: false` 表示都不复制）。 |
+| 资源 | 在 `<base>webpod/v<version>/`（所安装 SDK 的版本，与 webpodexec.top 的布局相同）下提供 `engine/`、`fs-worker/`、`net-worker/`、`images/<name>/`，支持 Range 请求（镜像按分块延迟加载）、正确的 MIME 类型（`application/wasm`）以及 `Cross-Origin-Resource-Policy`。SDK 的预览 service worker 位于 `<base>webpod-sw.js`。 |
+| 构建 | `vite build` 把它们复制到 `<outDir>/webpod/v<version>/`（`copy: { images: false }` 表示镜像另行托管，`copy: false` 表示都不复制）。 |
+| 缓存 | 新版本会改变发布文件的路径。当已安装的包是与 SDK 同版本的发布版本时，`vite preview`（以及构建产物 `dist-exec/_headers`）对 `fs-worker/`、`net-worker/` 和 `host-exec/` 发送 `Cache-Control: public, max-age=31536000, immutable`；npm 只读树的 URL 带有其内容哈希，同样永久缓存。`engine/` 和 `images/` 是你自己的目录，需要重新验证，`vite dev` 下的所有文件也是如此。 |
 | `virtual:webpod` | `urls`、`images`、`preview`（`pod.net.expose` 的选项）、`devRelay`、`executionOrigin` 和 `bootPod(options)`：基于镜像的 FS Worker、net Worker、带引擎的 `Pod.boot`，全部通过 SDK 的公开 API 实现。 |
 | 预览源 | 配置 `previewOrigin` 后，预览运行在独立的源上：在 `vite dev` 和 `vite preview` 中位于下一个端口，构建时输出到 `dist-preview/`。 |
 | 执行源 | 配置 `executionOrigin` 后，`bootPod` 在独立的源中启动 pod：在 `vite dev` 和 `vite preview` 中位于另一个回环地址名的端口 + 2，构建时输出到 `dist-exec/`。 |
@@ -100,11 +101,11 @@ webpod({ engine, images, executionOrigin: {                      // vite build
 ```
 
 - `vite dev` 和 `vite preview` 在另一个回环地址名的端口 + 2 上提供它（可用 `port` 指定）：应用在 `localhost` 上时使用 `127.0.0.1`，反之亦然，这样才是另一个站点。只能在本机使用（它监听 127.0.0.1）。
-- `vite build` 输出到 `outDir`（默认 `dist-exec/`）：SDK 的 `dist` 作为 `sdk/`（含 `exec-frame.html` 和列出 `hosts` 的 `webpod-exec.json`）、它自己的一份引擎、Worker 和镜像，以及 `_headers`（Netlify、Cloudflare Pages）；其他主机需要相同的响应头。请把它托管在与应用不同的站点上，位于 `url`。
+- `vite build` 输出到 `outDir`（默认 `dist-exec/`）：在 `webpod/v<version>/` 下放入 SDK 的 `dist`（作为 `sdk/`，含 `exec-frame.html` 和列出 `hosts` 的 `webpod-exec.json`）和它自己的一份引擎、Worker 和镜像，另有 `_headers`（Netlify、Cloudflare Pages）；其他主机需要相同的响应头。请把它托管在与应用不同的站点上，位于 `url`：其页面即为 `<url>webpod/v<version>/sdk/exec-frame.html`。这与 webpodexec.top 的布局相同，因此 `bootPod({ executionOrigin: "https://<host>/webpod/v<version>/sdk/exec-frame.html" })` 在 `dist-exec/` 的副本和 webpodexec.top 上都能启动。
 
 ## 宿主进程
 
-`hostExec`（实验性）在 `<base>webpod/host-exec/` 下提供 @webpodjs/host-exec 的 node Worker，并在执行源中以其 CSP 在 `host-exec/` 下提供（`connect-src 'none'`：没有任何请求能从这里发出）。`tree` 是 npm 的只读目录树，即一个文件（发布中的 `webpod-npm-tree-<version>.bin`），以 `host-exec/tree.bin` 提供。配置 `hostExec` 后，除非 `executionOrigin` 为 `false`，插件会开启 `executionOrigin`：npm 安装的代码因此与应用隔离运行。
+`hostExec`（实验性）在 `<base>webpod/v<version>/host-exec/` 下提供 @webpodjs/host-exec 的 node Worker，并在执行源中以其 CSP 在 `webpod/v<version>/host-exec/` 下提供（`connect-src 'none'`：没有任何请求能从这里发出）。`tree` 是 npm 的只读目录树，即一个文件（发布中的 `webpod-npm-tree-<version>.bin`），以 `host-exec/tree.bin` 提供（URL 带有其内容哈希）；构建时还会在旁边写入它的 gzip 副本 `host-exec/tree.bin.gz`，SDK 会优先获取它。配置 `hostExec` 后，除非 `executionOrigin` 为 `false`，插件会开启 `executionOrigin`：npm 安装的代码因此与应用隔离运行。
 
 ```js
 webpod({ engine, images, hostExec: { tree: "./webpod/npm-tree.bin" } }) // 构建时再加上 executionOrigin: { url, hosts }

@@ -33,12 +33,18 @@ Cross-Origin-Embedder-Policy: require-corp
 ```
 dist/index.html, dist/assets/... the app
 dist/webpod-sw.js preview service worker (pod.net.expose), scope: the app
-dist/webpod/engine/                   engine build (engine-manifest.json, .wasm, .data, ...)
-dist/webpod/fs-worker/, net-worker/ Workers (worker.js, pkg/*.wasm)
-dist/webpod/images/<name>/ pod images, unless copy: { images: false }
+dist/webpod/v<version>/engine/        engine build (engine-manifest.json, .wasm, .data, ...)
+dist/webpod/v<version>/fs-worker/, net-worker/ Workers (worker.js, pkg/*.wasm)
+dist/webpod/v<version>/host-exec/     host processes' Worker and npm's tree.bin (hostExec)
+dist/webpod/v<version>/images/<name>/ pod images, unless copy: { images: false }
 ```
 
 service worker 必须留在应用的根路径（它的作用域必须包含页面）。`.wasm` 必须以 `application/wasm` 提供（用于流式编译）。
+
+`<version>` 是所安装的 `@webpodjs/sdk` 的版本，与 webpodexec.top（`/webpod/v<version>/`）相同，所以每个新版本都有新的路径。
+
+- **永久缓存**：某个发布版本的 `fs-worker/`、`net-worker/` 和 `host-exec/`，它们在该路径下永不改变（`Cache-Control: public, max-age=31536000, immutable`）。对于版本与 SDK 相同的已安装包，`vite preview` 会发送这个响应头。npm 只读树（`host-exec/tree.bin`）的 URL 带有其内容哈希（`?<hash>`），所以 `host-exec/` 的规则对它同样安全。
+- **重新验证**：其余文件。`engine/` 和 `images/` 是你自己的目录，新的引擎或镜像构建会在同一路径下改变它们；HTML 同样需要重新验证。
 
 ## 发布资产
 

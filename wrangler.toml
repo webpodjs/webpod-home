@@ -7,3 +7,6 @@ compatibility_date = "2026-12-01"
 directory = "./dist"
 # dist/404.html for a path that is no page.
 not_found_handling = "404-page"
+
+# Pull requests' builds deploy a preview (`npx wrangler preview`), which wants this block, even empty.
+[previews]
