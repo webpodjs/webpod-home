@@ -24,7 +24,9 @@ A pod is an x86-64 Linux machine emulated in the browser. This page names its pa
 
 A `Pod` is the SDK's handle on one machine: `Pod.boot()` (or `bootPod()` from the Vite plugin) starts it, and its API runs processes (`pod.exec`, `pod.spawn`), reads and writes files (`pod.fs`), reaches servers in it (`pod.net.expose`, `pod.fetch`, `pod.net.connect`), takes snapshots and installs tools. `pod.dispose()` stops it and flushes its storage.
 
-A pod has an **id** (`bootPod({ id })`, `Pod.boot({ persist })`) that names its persistent storage: booting with the same id after a reload opens the same disks, so the files and installed packages are still there.
+A pod has an **id** (`bootPod({ id })`, `Pod.boot({ persist })`) that names its persistent storage: booting with the same id after a reload opens the same disks, so the files and installed packages are still there. `Pod.listStorage()` and `Pod.deleteStorage(id)` list and delete the pods that have storage; an **ephemeral** pod (`ephemeral: true`) keeps nothing.
+
+`Pod.boot` resolves once the guest is up. With `waitFor: "host"` it resolves once the pod's own side is ready (the workspace, the net Worker, host processes), and with `waitFor: "workspace"` once the workspace is, while Linux boots on: `pod.ready` and `pod.guestState` tell how far it got ([Booting](/docs/guides/booting/#before-the-guest-is-up)).
 
 ## Engine
 
@@ -40,7 +42,7 @@ The built-in images are `base` (Alpine), `node` (Node.js 22, npm, yarn, pnpm thr
 
 ### Boot snapshot
 
-A released image carries a **boot snapshot** (`boot/`): the memory and devices of a pod that has booted and whose agent is ready. A new pod resumes it instead of booting Linux, so it is ready in a few seconds instead of about 20. A boot snapshot is bound to the engine build it was made with: use the engine and the images of the same release, or the first boot is a cold one.
+A released image carries a **boot snapshot** (`boot/`): the memory and devices of a guest that has booted, held by its initramfs before the pod's data disk is mounted. A pod resumes it instead of booting Linux, at its first boot and at later ones (with its own data disk), so it is ready in a few seconds instead of about 20. A boot snapshot is bound to the engine build it was made with: use the engine and the images of the same release, or the first boot is a cold one.
 
 ## Storage
 
@@ -49,6 +51,7 @@ A released image carries a **boot snapshot** (`boot/`): the memory and devices o
 | `/` | the read-only image, with the data disk as its overlay's upper layer | writes anywhere in `/` go to the data disk |
 | `/data` | the data disk: ext4 in OPFS chunks | persistent, one per pod id; the quota used follows what the guest writes |
 | `/workspace` | a shared 9P volume in OPFS | read and written by the page (`pod.fs`) and by guest and host processes alike, with live change notifications and sharing across tabs |
+| `/root`, `/tmp` | host shares, with host processes on `node-fast`: `$HOME` in OPFS, `/tmp` in memory | shared by guest and host processes |
 
 The **FS Worker** (`@webpodjs/fs-worker`) serves all three: the image cache, the data disk and the workspace, and their snapshots. See [Files and snapshots](/docs/guides/files/).
 
@@ -64,7 +67,7 @@ The same Worker serves inbound connections: previews, `pod.fetch` and `pod.net.c
 
 ## Host processes and tools
 
-The guest's emulated CPU is compatible but slow for JavaScript tooling. **Host processes** (experimental, `hostExec`) run `node`, `npm` and `npx` in Web Workers on the browser's own JavaScript engine, against the same files (`/workspace`, `$HOME`, `/tmp`), network and ports as the guest; whatever they cannot run falls back to the guest. The `node-fast` image makes every `node` started in the pod, from a terminal or an npm script, a host process. See [Host processes](/docs/guides/host-exec/).
+The guest's emulated CPU is compatible but slow for JavaScript tooling. **Host processes** (experimental, `hostExec`) run `node`, `npm` and `npx` in Web Workers on the browser's own JavaScript engine, against the same files (`/workspace`, `$HOME`, `/tmp`), network and ports as the guest; whatever they cannot run falls back to the guest. The `node-fast` image makes every `node` started in the pod, from a terminal or an npm script, a host process; host processes and the guest share unix sockets and read-only trees (from 0.5). A **host-only pod** (`guest: false`) has host processes and no guest at all. See [Host processes](/docs/guides/host-exec/).
 
 **Tool packages** (`@webpodjs/tool-<name>`) are command-line tools built for WebAssembly: `git`, `ripgrep`, `jq`, `sqlite3`, Python, PostgreSQL and more. `wpm`, in the `node` and `node-fast` images, installs them; with host processes they run on the browser's WebAssembly engine. See [Tool packages](/docs/guides/tools/).
 

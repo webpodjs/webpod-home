@@ -121,4 +121,4 @@ pod.on("agent-restart", ({ session, ended, final, reason }) => {
 
 Browsers throttle hidden pages. Chromium and Firefox run a hidden page's main-thread timers at about 1 Hz, so the SDK pumps the console, agent and QMP rings in a Worker (`engine.pumps`, default `"worker"`) and the guest keeps its speed. Safari freezes a background tab's JavaScript entirely after about 7 s: the pod, the agent connection and pending commands stop until the tab is visible again. That is WebKit platform behaviour; nothing in the page can keep it running.
 
-Command and boot timeouts count visible time only, so a pod used in a background tab does not fail for time it never got.
+Command and boot timeouts count visible time only, so a pod used in a background tab does not fail for time it never got. Nor do they count the time the page's main thread is busy (a long task of the app's: an IDE's startup), which holds back the SDK's side of the agent and of the engine: a busy page slows a boot down without failing it ([Execution origin](/docs/guides/execution-origin/), "A busy main thread").

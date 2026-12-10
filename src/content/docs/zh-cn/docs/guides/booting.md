@@ -13,7 +13,7 @@ sidebar:
 2. **仿真引擎**：webpodjs/webpod 发布中的 `webpod-engine-qemu-wasm-<version>.tar.zst`（GPL-2.0，单独分发）。
 3. **容器镜像**：webpodjs/webpod-images 同版本发布中的内置镜像（`base`、`node`、`node-fast`、`python`），或用 `webpod-build` 构建的自有镜像（[镜像](/zh-cn/docs/guides/images/)）。
 
-发布的镜像包含一个绑定到该版本引擎构建的启动快照，因此 pod 的首次启动只需几秒即可恢复，而不是约 20 秒的 Linux 冷启动；换用其他引擎构建时则会冷启动。从哪里下载这些内容：见[快速开始](/zh-cn/docs/start/quickstart/)和[部署](/zh-cn/docs/guides/deployment/#发布资产)。
+发布的镜像包含一个绑定到该版本引擎构建的启动快照，因此 pod 启动只需几秒即可恢复，而不是约 20 秒的 Linux 冷启动；换用其他引擎构建时则会冷启动。从哪里下载这些内容：见[快速开始](/zh-cn/docs/start/quickstart/)和[部署](/zh-cn/docs/guides/deployment/#发布资产)。
 
 ## 使用 Vite 插件
 
@@ -53,14 +53,17 @@ const pod = await bootPod({
 | `cpus` | 启动快照的值，否则为 1 | vCPU 数；大于 1 时需要跨源隔离 |
 | `dataSize` | 2 GiB | 数据盘大小（字节）；占用的配额取决于客户机实际写入的数据 |
 | `cmdline` | 启动快照的值 | 额外的内核参数 |
-| `boot` | 镜像的启动快照 | 启动快照的 URL，或 `false` 表示冷启动 |
+| `boot` | 镜像的启动快照 | 启动快照的 URL（也可以是多个：其他客户机内存的变体，见下文），或 `false` 表示冷启动 |
+| `bootSnapshotResume` | `"first"` | `"always"`：每次启动都重新使用快照的数据盘恢复（见下文） |
 | `workspace` | `true` | 共享的 `/workspace`；`false` 表示不使用 |
 | `network` | 开启客户机网络 | `NetworkOptions`（[网络](/zh-cn/docs/guides/networking/)），或 `false` 表示无网络 |
 | `fs` | | 额外的 FS Worker 初始化字段，例如 `{ restore: "snapshot-name" }` |
 | `hostExec` | 关闭 | 宿主进程（[宿主进程](/zh-cn/docs/guides/host-exec/)） |
 | `tools` | 镜像自带的 | pod 获得启动器的工具包（[工具包](/zh-cn/docs/guides/tools/)） |
 | `executionOrigin` | 插件的设置 | `false` 表示即使插件配置了执行源，也在当前页面中启动 |
-| `onLog`、`onConsole` | 警告输出到控制台 | 引擎和 Worker 的日志；客户机控制台从第一个字节起的输出 |
+| `waitFor` | `"guest"` | `"host"` 或 `"workspace"`：在客户机就绪之前就返回（见下文） |
+| `ephemeral` | | `true` 或 `{ maxBytes?, cache? }`：不保留 pod 的任何内容（[文件与快照](/zh-cn/docs/guides/files/#临时-pod)） |
+| `onLog`、`onConsole` | 警告输出到控制台 | 引擎、FS 和 net Worker 以及 host-exec 的日志（`hostExec.onLog` 会改为接收 host-exec 的日志）；客户机控制台从第一个字节起的输出 |
 
 插件自身的选项见 [Vite 插件参考](/zh-cn/docs/reference/vite-plugin/)。
 
@@ -95,6 +98,32 @@ const pod = await Pod.boot({
 - `workspace: {}` 为 pod 提供共享的 `/workspace`。内置镜像的启动快照是带着它制作的。
 
 `Pod.boot` 的全部选项见 [SDK 参考](/zh-cn/docs/reference/sdk/#bootoptions)。
+
+## 客户机就绪之前
+
+`Pod.boot` 默认在客户机启动完成后才返回。传入 `waitFor: "host"` 后，只要 pod 自身这一侧就绪（FS Worker 与工作区、net Worker、宿主进程）就会返回，引擎在后台继续启动。这样编辑器可以在 Linux 启动完成之前就显示文件树，并启动宿主进程（`node`、`npm`、Node 扩展宿主）：
+
+```js
+const pod = await bootPod({ image: "node-fast", hostExec: { node: true }, waitFor: "host" });
+pod.guestState; // "booting"
+await pod.fs.readdir("/workspace"); // 立即可用：由 FS Worker 提供
+const server = pod.spawn("node", ["server.js"], { cwd: "/workspace/app" }); // 立即可用：宿主进程
+const git = pod.exec("git", ["status"]); // 等客户机就绪后在客户机中运行
+await pod.ready.guest; // 客户机已就绪：pod.guestState 为 "ready"
+```
+
+客户机就绪之前，需要客户机的操作会等待它：工作区以外路径的 `pod.fs`、在客户机中运行的进程（node、npm、npx 以及 wpm 工具以外的命令，后者由镜像对其 `PATH` 的清单路由到宿主：见 [宿主进程](/zh-cn/docs/guides/host-exec/#客户机就绪之前) 的“客户机就绪之前”；以及带 `pty` 的进程）、快照。连接只有客户机才能提供服务的端口会被直接拒绝（`ECONNREFUSED`）。如果客户机没能启动，`pod.ready.guest` 以 `Pod.boot` 本来会抛出的错误 reject，`pod.guestState` 变为 `"failed"`，所有需要客户机的调用都以同一错误 reject；工作区与宿主进程继续可用，直到 `pod.dispose()`。等待中的调用本身没有超时，需要时请让 `pod.ready.guest` 与自己的超时竞争（race）。详见 [design/staged-boot.md](https://github.com/webpodjs/webpod/blob/main/docs/design/staged-boot.md)。
+
+**工作区优先**（`waitFor: "workspace"`）：FS Worker 一旦提供工作区（以及由它提供时的 `$HOME` 和 `/tmp`），`Pod.boot` 就返回，早于 net Worker 和宿主进程。在慢速网络上，net Worker 的下载不再与 FS Worker 的下载争抢带宽，因此编辑器的文件树会更早出现：10 Mbit/s 下约早 1.4 s，2 Mbit/s 下约早 6 s，而宿主进程就绪的时间与 `"host"` 大致相同。工作区上的 `pod.fs` 立即可用，包括 `watch`。进程、`pod.net` 和 `pod.tools` 会等待 `pod.ready.host`，在此之前 `pod.hostExec.status.node` 为 `"starting"`。在此期间启动的进程会在宿主阶段完成后才开始运行；在那之前它的 `runner` 为 `undefined`。
+
+```js
+const pod = await bootPod({ image: "node-fast", hostExec: { node: true }, waitFor: "workspace" });
+await pod.fs.readdir("/workspace"); // 立即可用
+pod.hostExec.status.node; // "starting"
+await pod.ready.host; // 宿主进程、pod.net：与 waitFor "host" 之后相同
+```
+
+如果宿主阶段失败（net Worker 没能启动），`pod.ready.host` 以该错误 reject；等待它的进程和连接，以及 `pod.ready.guest`，也以同一错误 reject。工作区继续可用，因此应用可以提示“终端不可用”，同时保留编辑器。0.5 之前的执行源无法以这种方式启动：`Pod.boot` 会立即以 `UNSUPPORTED` reject（消息以 `UNSUPPORTED: waitFor "workspace":` 开头），此时可以改用 `waitFor: "host"` 启动。
 
 ## 跨源隔离
 
@@ -136,7 +165,11 @@ const f = await detectFeatures();
 
 ## 启动快照
 
-当 FS Worker 报告数据盘从未被写入过（即新 pod）时，SDK 会导入启动快照（只导入缺少的分块），用它恢复数据盘，并从它恢复引擎。只要有任何一项不匹配（引擎构建、内存、内核命令行、设备或镜像），pod 就会冷启动。保持默认值的内存、vCPU 和内核命令行在每次启动时都取自快照的 `boot.json`，从而使机器与快照一致。
+当 FS Worker 报告数据盘从未被写入过（即新 pod）时，SDK 会导入启动快照（只导入缺少的分块），用它恢复数据盘，并从它恢复引擎。之后的启动也会从它恢复，使用 pod 自己的数据盘（0.5 的快照在挂载数据盘之前拍摄）。只要有任何一项不匹配（引擎构建、内存、内核命令行、设备或镜像），pod 就会冷启动。保持默认值的内存、vCPU 和内核命令行在每次启动时都取自快照的 `boot.json`，从而使机器与快照一致。
+
+在手机和平板上，如果镜像带有客户机内存更小的启动快照，pod 会使用它（webpod-images 的 `node-fast` 和 `node`：`boot-384m/`，384 MiB 而不是 1 GiB；客户机内存占 pod 内存的大头，而这类设备上页面可用的内存很少）：SDK 会在 `bootSnapshot` 的多个 URL 中选择，应用给出 `memory` 时选与之对应的那个。Vite 插件会提供镜像的这些变体（`boot-<ram>/`），`bootPod` 会把它们全部传入。
+
+之后的启动从 pod 存储中的快照恢复。尚未存有快照的 pod（镜像更新后的首次启动）会使用已缓存的镜像冷启动，并在后台获取快照，供下次启动使用。数据盘的大小必须与快照的相同（2 GiB，即 `bootPod` 的默认值）；大小不同时 pod 冷启动。0.4 及更早版本镜像的快照是在挂载数据盘之后拍摄的：只有 pod 的首次启动能从它恢复。设置 `bootSnapshotResume: "always"`（`bootPod` 的选项，或 `engine.bootSnapshotResume`）后，每次启动都重新使用快照的数据盘恢复：**客户机在共享目录（`/workspace`、`$HOME`、`/tmp`）以外对其根文件系统所做的修改，每次启动都会被丢弃**（`apk add`、`npm i -g`、其他位置的文件）。它要求工作区没有 `localPaths`（宿主进程使用的就是这种工作区）；有 `localPaths` 时，0.5 的快照以 pod 现有的数据盘恢复，更早的快照则冷启动。
 
 为自己的镜像制作启动快照，请使用 `webpod-build snapshot`（[镜像](/zh-cn/docs/guides/images/#启动快照)）。
 
@@ -145,12 +178,15 @@ const f = await detectFeatures();
 - 引擎的下载（它的 wasm 和客户机包，约 29 MB）和启动快照的导入（node 镜像为 27 MB）只发生一次，之后来自浏览器缓存和 OPFS。
 - 有启动快照时，新 pod 几秒内即可就绪；Linux 冷启动约需 20 秒。
 - 若要更早启动引擎（例如在页面加载时），传入 `engine.prepared: PodHost.prepare({ manifestUrl, memoryBytes })`；一个预先准备的引擎只能用于一次启动。
+- 在慢速网络上，请通过 HTTP/2 或 HTTP/3 提供这些文件：客户机的下载以低优先级进行，宿主进程的下载以高优先级进行，因此宿主进程会先启动。自 0.5 起，引擎的客户机包和 npm 只读树带有 gzip 副本，node 的 lib 也分块获取，首次打开约少下载 30 MB（[部署](/zh-cn/docs/guides/deployment/#响应头)）。
 
-下载不计时：引擎的下载只有在 `engine.downloadStallMs`（默认 30 秒）内没有任何进展时才会失败。启动和命令的超时（`engine.engineTimeoutMs`，默认 60 秒；`engine.bootTimeoutMs`，默认 120 秒）只计算页面可见的时间：隐藏页面的时间不计入。启动失败时会说明进行到了哪一步，例如 `guest agent did not say hello (its last step: console: webpod: formatting /dev/vdb, at 12.3 s)`。
+下载不计时：引擎的下载只有在 `engine.downloadStallMs`（默认 30 秒）内没有任何进展时才会失败。启动和命令的超时（`engine.engineTimeoutMs`，默认 60 秒；`engine.bootTimeoutMs`，默认 120 秒）只计算页面可见且其主线程空闲的时间：页面隐藏的时间和应用的长任务都不计入（[执行源](/zh-cn/docs/guides/execution-origin/)中的“主线程繁忙”）。启动失败时会说明进行到了哪一步，例如 `guest agent did not say hello (its last step: console: webpod: formatting /dev/vdb, at 12.3 s)`。
 
 ## 释放
 
-当不再需要 pod 时，调用 `await pod.dispose()`：它会停止引擎，并在 FS Worker 写回所有待写入的数据后 resolve。之后对该 pod 的调用会以 `DISPOSED` 失败。页面被隐藏或关闭（`pagehide`）时，pod 也会写回客户机和 FS Worker 的数据。
+当不再需要 pod 时，调用 `await pod.dispose()`：它会停止引擎，并在 FS Worker 写回所有待写入的数据后 resolve。之后对该 pod 的调用会以 `DISPOSED` 失败。页面被隐藏或关闭（`pagehide`）时，pod 也会写回客户机和 FS Worker 的数据。`pod.dispose({ deleteStorage: true })` 还会删除它的存储（[文件与快照](/zh-cn/docs/guides/files/#列出与删除-pod)）。进入往返缓存的页面会释放它的 pod（[浏览器支持与存储](/zh-cn/docs/guides/browser-support/#往返缓存中的页面)）。
+
+pod 首次从镜像的启动快照启动后不久，dispose 可能需要约 20 秒：它会存储快照的 RAM，使 pod 下次启动时能够恢复而不必冷启动。pod 空闲后（启动后 10–20 秒）也会自行存储，此后的 dispose 很快。如果不想等待，可以让 dispose 在后台完成（`void pod.dispose()`）。在此期间若在本页面或其他标签页中再次启动同一 pod，这次启动不会等待存储：dispose 会在一秒内停止存储并释放该 pod，那次启动可能为冷启动。`pod.dispose({ deleteStorage: true })` 不会存储它。
 
 ## 多个 pod
 

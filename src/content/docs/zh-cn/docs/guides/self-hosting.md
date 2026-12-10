@@ -19,8 +19,8 @@ sidebar:
 ```js
 import { Pod } from "@webpodjs/sdk";
 
-Pod.defaultExecutionOrigin = "https://exec.example-sandbox.net/webpod/v0.3.2/sdk/exec-frame.html";
-Pod.defaultPreviewRelay = "https://{id}.preview.example-usercontent.com/v0.3.2/preview-relay.html";
+Pod.defaultExecutionOrigin = "https://exec.example-sandbox.net/webpod/v0.5.0/sdk/exec-frame.html";
+Pod.defaultPreviewRelay = "https://{id}.preview.example-usercontent.com/v0.5.0/preview-relay.html";
 ```
 
 或者把 `executionOrigin` 传给 `Pod.boot`、把 `relay` 传给 `pod.net.expose`（Vite 插件的 `executionOrigin` 和 `previewOrigin` 选项会为 `bootPod` 和 `preview` 完成这一步）。两者都应位于与应用**不同的站点**上：另一个可注册域名，而不是应用域名的子域名。
@@ -32,15 +32,15 @@ webpodjs/webpod-exec 是一个带静态资源和 R2 存储桶的 Cloudflare Work
 | 路径 | 内容 | 存放位置 |
 |---|---|---|
 | `sdk/` | `@webpodjs/sdk` 的 `dist`（`exec-frame.html`）和 `webpod-exec.json` | 静态资源 |
-| `engine/` | 引擎的运行时文件 | 静态资源 |
-| `fs-worker/`、`net-worker/`、`host-exec/` | 各 Worker 的 `dist`（Worker 与其页面同源），npm 的目录树作为 `host-exec/tree.bin` | 静态资源 |
+| `engine/` | 引擎的运行时文件（自 0.5 起带有客户机包的 gzip 副本） | 静态资源 |
+| `fs-worker/`、`net-worker/`、`host-exec/` | 各 Worker 的 `dist`（Worker 与其页面同源），npm 的目录树作为 `host-exec/tree.bin`，以及它的 gzip 副本 `tree.bin.gz` | 静态资源 |
 | `images/<name>/` | 带启动快照的内置镜像 | R2，经由 Worker 提供（Range 请求） |
 
-每个响应都带有 `Cross-Origin-Embedder-Policy: require-corp` 和 `Cross-Origin-Resource-Policy: cross-origin`；每个版本的 frame 页面和 Worker 脚本使用该版本的 Vite 插件为执行源设置的内容安全策略。
+每个响应都带有 `Cross-Origin-Embedder-Policy: require-corp` 和 `Cross-Origin-Resource-Policy: cross-origin`，每个静态文件还带有 `Document-Isolation-Policy: isolate-and-require-corp`（所有版本都是如此：Chromium 因此能在任何页面下隔离该 frame）；每个版本的 frame 页面和 Worker 脚本使用该版本的 Vite 插件为执行源设置的内容安全策略。一个版本的文件在其目录下永不改变：它们以 `Cache-Control: public, max-age=31536000, immutable` 提供。
 
 部署你自己的副本：使用仓库的 **Deploy to Cloudflare** 按钮（它也会创建 R2 存储桶），或在 Cloudflare Workers Builds 中连接该仓库，构建命令为 `npm run build`，部署命令为 `npm run deploy`。构建会从 GitHub release 下载 `versions` 中列出的每个版本（每个文件都按其发布的 `SHA256SUMS` 校验）；部署会把新版本的镜像上传到 R2 并运行 `wrangler deploy`。详细信息（包括用 `wrangler dev` 在本地测试）见其 README。
 
-如果想为你的应用托管一个专用的执行源（可以放在任意静态主机上），请用 Vite 插件构建它（`executionOrigin: { url, hosts }` 会输出 `dist-exec/`），并按[执行源](/zh-cn/docs/guides/execution-origin/#托管执行源)中列出的响应头提供它。
+如果想为你的应用托管一个专用的执行源（可以放在任意静态主机上），请用 Vite 插件构建它（`executionOrigin: { url, hosts }` 会输出 `dist-exec/`，其文件位于 `webpod/v<version>/` 下，与 webpodexec.top 相同），并按[执行源](/zh-cn/docs/guides/execution-origin/#托管执行源)中列出的响应头提供它。两种布局相同，因此 `bootPod({ executionOrigin: "https://<host>/webpod/v<version>/sdk/exec-frame.html" })` 在两者上都能启动。
 
 ## 类似 webpodsandbox.top 的预览源
 
@@ -58,7 +58,7 @@ webpodjs/webpod-sandbox 是一个带静态资源的 Cloudflare Worker：在域�
 
 ## 中继和 CORS 代理
 
-L4 中继和 CORS 代理没有共享部署：请自己运行，部署在 Cloudflare 上（webpodjs/webpod 中的 `edge/cloudflare`：两者都有，但不支持 UDP），或自托管（`webpod-relay`，支持 TCP 和 UDP；以及 `webpod-cors-proxy`）。两者都接受由你的后端为已认证用户签发的令牌。见[网络](/zh-cn/docs/guides/networking/#cors-代理和中继)。
+L4 中继和 CORS 代理没有共享部署：请自己运行，部署在 Cloudflare 上（[webpodjs/webpod-edge](https://github.com/webpodjs/webpod-edge)，可使用其 Deploy to Cloudflare 按钮：两者都有，但不支持 UDP），或自托管（`webpod-relay`，支持 TCP 和 UDP；以及 `webpod-cors-proxy`）。两者都接受由你的后端为已认证用户签发的令牌。见[网络](/zh-cn/docs/guides/networking/#cors-代理和中继)。
 
 ## 部署新版本
 

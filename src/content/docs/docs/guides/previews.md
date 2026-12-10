@@ -19,19 +19,38 @@ const res = await pod.fetch("http://localhost:8000/api/health", { method: "GET" 
 
 // A raw TCP connection
 const sock = await pod.net.connect(6379); // { readable, writable, abort() }; ECONNREFUSED if nothing listens
+
+// Withdraw a preview: its URL (in open previews too) answers 503, as a pod that is not exposed; other ports' previews stay
+pod.net.unexpose(5173);
 ```
 
 In React, `<PodPreview port={5173} />` waits until the port accepts connections and shows it ([React](/docs/guides/react/)).
 
+`expose` serves an unexposed port again at the same URL; `pod.dispose()` withdraws every preview of the pod.
+
 `pod.fetch("https://localhost:PORT/...")` sends the same request, plaintext as all the page's connections are: a host process's TLS server takes it, a TLS server in the guest does not.
+
+### Listening ports
+
+To list the ports the pod's processes listen on, and to hear when one opens or closes (for an IDE's port forwarding), use `pod.net.listening()` and `pod.net.on("listen" | "close")`:
+
+```ts
+// A new listener first gets the ports already open, then each change
+const off = pod.net.on("listen", ({ port, address, runner, pid, command }) => showPort(port, command));
+pod.net.on("close", ({ port }) => hidePort(port));
+const open = await pod.net.listening(); // [{ port: 5173, address: "::", runner: "host", pid: 32770, command: "node ..." }]
+```
+
+Host processes' ports are always reported. The guest's need an agent that watches its listeners (images with `listen-watch`, from 0.4), which it does only while something listens to these events. A host process's port that the agent holds in the guest is reported once, as the host's.
 
 ### What the preview service worker does
 
 - Absolute-path subresources and links of a preview document are routed to the same pod and port; `Location` headers pointing at the guest are rewritten.
 - HTML documents get a small shim (`__webpod/__shim.js`) that sends WebSockets aimed at the preview origin (absolute paths such as Vite's HMR endpoint) or at `localhost:PORT` to the guest; other URLs use the browser's WebSocket.
 - Responses carry `Cross-Origin-Embedder-Policy` so that they load inside cross-origin isolated pages; `Set-Cookie` cannot be set on synthetic responses and is dropped.
-- When the page that owns the pod is gone, previews answer 503 `Pod not running`.
+- When the page that owns the pod is gone, previews answer 503 `Pod not running` (`x-webpod-error: pod-not-running`); so do a port's previews once `pod.net.unexpose(port)` withdrew it (`Preview not exposed`; a WebSocket to that port from a preview fails).
 - **Servers that are starting**: a navigation (a GET of a page) that the server answers with 502, 503 or 504 within 20 s of its port's first answer is retried after 0.5, 1, 2 and then every 4 s, the preview showing that the server is starting meanwhile. Subresources, other methods and `pod.fetch` are not retried. `expose(port, { startRetry: false })` turns it off; a number sets the seconds.
+- **Firefox's console message on a reload**: in Firefox, each reload of a preview whose page has a streamed response open logs `Failed to load ''. A ServiceWorker intercepted the request and encountered an unexpected error.` in the console. A dev server's live reload is such a response (an `EventSource`). Firefox logs this whenever a page leaves a service worker's streamed response, and nothing fails.
 
 ## Where previews run
 
@@ -51,7 +70,7 @@ A preview origin is a static host serving one directory:
 with these headers on every file: `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: cross-origin` (a cross-origin isolated app embeds it), and `Content-Security-Policy: frame-ancestors https://app.example.com` (the same origins). When the files are not at the origin's root, `preview-serviceworker.js` also needs `Service-Worker-Allowed: /`: on an origin per preview the relay registers the worker for the whole origin, to serve the preview at its root (without the header the worker stays in the files' directory and previews keep the prefix, with a warning in the console). `vite build` with `previewOrigin: { url, hosts }` writes that directory (`dist-preview/`, with a `_headers` file for Netlify and Cloudflare Pages); the app then uses `relay: "<url>preview-relay.html"`.
 
 - **Use another site**, a host name under another registrable domain (`example-usercontent.com` for `app.example.com`), not a subdomain of the app's: subdomains share cookies set for the parent domain and count as same-site.
-- **An origin per preview**: put `{id}` in the relay URL (`https://{id}.preview.example-usercontent.com/preview-relay.html`) and serve the same files on every subdomain (wildcard DNS and certificate). The SDK replaces `{id}` with a random id per pod and port, kept in the app origin's localStorage (the same preview gets the same origin after a reload). Each preview origin then serves one pod: the app opens ports of that pod only, so one pod's pages cannot reach another pod or its previews. Nobody else knows these names, and browsers partition the frames' service workers by the embedding site, so a domain shared by many apps can admit any of them (`{ "hosts": ["*"] }`, `frame-ancestors *`). With the domain on the Public Suffix List, the previews' cookies stay apart too.
+- **An origin per preview**: put `{id}` in the relay URL (`https://{id}.preview.example-usercontent.com/preview-relay.html`) and serve the same files on every subdomain (wildcard DNS and certificate). The SDK replaces `{id}` with a random id per pod and port, kept in the app origin's localStorage: a pod booted with `persist` keeps its ids by that name, so its previews get the same origins after a reload (another pod's id is new at each boot). A page holds its preview ids while it exposes them (a Web Lock), so a second tab of the same persistent pod gets ids of its own meanwhile. Each preview origin then serves one pod: the app opens ports of that pod only, so one pod's pages cannot reach another pod or its previews. Nobody else knows these names, and browsers partition the frames' service workers by the embedding site, so a domain shared by many apps can admit any of them (`{ "hosts": ["*"] }`, `frame-ancestors *`). With the domain on the Public Suffix List, the previews' cookies stay apart too.
 - **Without `{id}`, one preview origin serves all of the app's pods**: a page any pod serves can reach every port of every pod previewed on that origin (through the relay frame, which is same-origin with it), script their previews and answer for them in the shared service worker.
 - A guest's page is same-origin with its own relay frame either way: it can unregister that origin's service worker, which breaks its own preview only.
 - `<PodPreview>` sandboxes previews on a preview origin (`PREVIEW_SANDBOX` of `@webpodjs/react`: scripts, same origin, forms, modals, popups, downloads, but no top-level navigation), so a guest's page cannot navigate the app's page away; the SDK's relay frame gets `allow-scripts allow-same-origin` only. Frames of your own can use the same `sandbox`.

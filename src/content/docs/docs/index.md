@@ -15,9 +15,9 @@ description: WebPod documentation, getting started, guides, API reference and re
 
 | | |
 |---|---|
-| [Booting a pod](/docs/guides/booting/) | packages and assets, `bootPod` and `Pod.boot`, isolation, boot snapshots |
+| [Booting a pod](/docs/guides/booting/) | packages and assets, `bootPod` and `Pod.boot`, before the guest is up (`waitFor`), isolation, boot snapshots |
 | [Processes and terminals](/docs/guides/processes/) | `pod.exec`, `pod.spawn`, PTYs, output buffering, agent restarts |
-| [Files and snapshots](/docs/guides/files/) | storage layers, `pod.fs`, watching, tar, snapshots |
+| [Files and snapshots](/docs/guides/files/) | storage layers, `pod.fs`, watching, tar, snapshots, listing and deleting pods, ephemeral pods |
 | [Networking](/docs/guides/networking/) | egress, CORS proxy and relay, routes, DNS, pods on a LAN |
 | [Previews](/docs/guides/previews/) | `pod.net.expose`, `pod.fetch`, preview origins and isolation |
 | [Host processes](/docs/guides/host-exec/) | `node`, `npm` and `npx` on the browser's JavaScript engine |
@@ -28,7 +28,7 @@ description: WebPod documentation, getting started, guides, API reference and re
 | [Deploying](/docs/guides/deployment/) | headers, build output, release assets |
 | [Execution origin](/docs/guides/execution-origin/) | running pods apart from the app's origin |
 | [Self-hosting the shared origins](/docs/guides/self-hosting/) | your own webpodexec.top and webpodsandbox.top |
-| [Browser support and storage](/docs/guides/browser-support/) | browsers, OPFS, quotas |
+| [Browser support and storage](/docs/guides/browser-support/) | browsers, OPFS, quotas, the back/forward cache, storage the browser cleared |
 
 ## Reference
 
@@ -39,7 +39,7 @@ description: WebPod documentation, getting started, guides, API reference and re
 ## Resources
 
 - [FAQ and troubleshooting](/docs/resources/faq/)
-- [Upgrading to 0.3](/docs/resources/upgrade-0-3/)
+- [Upgrading to 0.5](/docs/resources/upgrade-0-5/), [to 0.4](/docs/resources/upgrade-0-4/), [to 0.3](/docs/resources/upgrade-0-3/)
 - [Release notes](/docs/release-notes/)
 - Source code: [webpodjs/webpod](https://github.com/webpodjs/webpod), with its [developer guide](https://github.com/webpodjs/webpod/blob/main/docs/contributing/development.md) and [design documents](https://github.com/webpodjs/webpod/tree/main/docs/design)
-- Related repositories: [webpod-images](https://github.com/webpodjs/webpod-images) (built-in images), [webpod-examples](https://github.com/webpodjs/webpod-examples) (example apps and the [webpod.top](https://webpod.top) demo), [webpod-tools](https://github.com/webpodjs/webpod-tools) (tool packages), [webpod-exec](https://github.com/webpodjs/webpod-exec) and [webpod-sandbox](https://github.com/webpodjs/webpod-sandbox) (the shared origins)
+- Related repositories: [webpod-images](https://github.com/webpodjs/webpod-images) (built-in images), [webpod-examples](https://github.com/webpodjs/webpod-examples) (example apps and the [webpod.top](https://webpod.top) demo), [webpod-tools](https://github.com/webpodjs/webpod-tools) (tool packages), [webpod-exec](https://github.com/webpodjs/webpod-exec) and [webpod-sandbox](https://github.com/webpodjs/webpod-sandbox) (the shared origins), [webpod-edge](https://github.com/webpodjs/webpod-edge) (the relay and CORS proxy on Cloudflare)

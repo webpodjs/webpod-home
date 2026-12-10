@@ -48,7 +48,7 @@ const url = await pod.net.expose(3000, preview); // iframe.src = url
 
 ## Boot snapshots
 
-An image directory with `boot/boot.json` (`webpod-build snapshot`, made with `bootPod`'s defaults: 1 GiB, a 2 GiB data disk, `/workspace`, guest networking) is served with it, and a new pod (its data disk never written) of that image resumes the snapshot instead of booting Linux: the pod is ready in a few seconds instead of about 20. If it does not match the engine or the pod's configuration (memory, kernel command line, devices, image), the pod boots cold. Builds copy `boot/` without the raw `ram.img` and `data.img` (sparse, only a fallback for their `.wpz`).
+An image directory with `boot/boot.json` (`webpod-build snapshot`, made with `bootPod`'s defaults: 1 GiB, a 2 GiB data disk, `/workspace`, guest networking) is served with it, and a new pod (its data disk never written) of that image resumes the snapshot instead of booting Linux: the pod is ready in a few seconds instead of about 20. If it does not match the engine or the pod's configuration (memory, kernel command line, devices, image), the pod boots cold. Builds copy `boot/` without the raw `ram.img` and `data.img` (sparse, only a fallback for their `.wpz`). Variants of other guest RAMs next to it (`boot-<ram>/`, webpod-images' `boot-384m/`) are served and copied the same way, and `bootPod` passes them all (`images[name].bootVariants`): the SDK takes the one of `memory`, else on a phone or tablet the one of the least memory.
 
 ## Guest networking in development
 
@@ -101,7 +101,7 @@ webpod({ engine, images, executionOrigin: {                      // vite build
 ```
 
 - `vite dev` and `vite preview` serve it on port + 2 (`port` to choose) of the other loopback name, `127.0.0.1` for an app on `localhost` and the other way round: another site, as it must be. Only on this machine (it listens on 127.0.0.1).
-- `vite build` writes `outDir` (default `dist-exec/`): under `webpod/v<version>/`, the SDK's `dist` as `sdk/` (with `exec-frame.html` and `webpod-exec.json` listing `hosts`) and its own copy of the engine, Workers and images, and `_headers` (Netlify, Cloudflare Pages); other hosts need the same headers. Host it on another site than the app, at `url`: the frame is then `<url>webpod/v<version>/sdk/exec-frame.html`. That is webpodexec.top's layout, so `bootPod({ executionOrigin: "https://<host>/webpod/v<version>/sdk/exec-frame.html" })` boots in a copy of `dist-exec/` and on webpodexec.top alike.
+- `vite build` writes `outDir` (default `dist-exec/`): under `webpod/v<version>/`, the SDK's `dist` as `sdk/` (with `exec-frame.html` and `webpod-exec.json` listing `hosts`) and its own copy of the engine, Workers and images, and `_headers` (Netlify, Cloudflare Pages); other hosts need the same headers. Host it on another site than the app, at `url`: the frame is then `<url>webpod/v<version>/sdk/exec-frame.html`. That is webpodexec.top's layout, so `bootPod({ executionOrigin: "https://<host>/webpod/v<version>/sdk/exec-frame.html" })` boots in a copy of `dist-exec/` and on webpodexec.top alike, and `url: "https://webpodexec.top/"` makes the build boot on webpodexec.top itself.
 
 ## Host processes
 

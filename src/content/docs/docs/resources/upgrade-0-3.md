@@ -2,7 +2,7 @@
 title: Upgrading to 0.3
 description: What an app built on WebPod 0.2.x changes, or should know, when it moves to 0.3.
 sidebar:
-  order: 2
+  order: 4
 ---
 
 What an app built on 0.2.x changes, or should know, when it moves to 0.3.0. The release notes ([0.3.0](/docs/release-notes/0-3-0/), and the [GitHub release](https://github.com/webpodjs/webpod/releases/tag/v0.3.0)) have everything; this page is the part that asks something of the app.
@@ -34,7 +34,7 @@ What an app built on 0.2.x changes, or should know, when it moves to 0.3.0. The 
 
 ## Host mode (`hostExec`)
 
-- **More of a project runs on the host.** `node-fast`'s fallback table no longer sends next, jest (`jest-worker`) or nx to the guest, and a standalone next server (`.next/standalone`) stays on the host. Host mode starts some of them a little differently ([Host processes](/docs/guides/host-exec/), "Package adjustments"; `WEBPOD_COMPAT=0` turns them off): `next dev` and `next build` get `--webpack` (Turbopack has no WebAssembly build: `WEBPOD_NODE=guest` runs next in the guest with it), and next loads SWC's wasm build when `@next/swc-wasm-nodejs` is installed: add it to the project's devDependencies, else next downloads it in the guest on its first start.
+- **More of a project runs on the host.** `node-fast`'s fallback table no longer sends next, jest (`jest-worker`) or nx to the guest, and a standalone next server (`.next/standalone`) stays on the host. Host mode starts some of them a little differently ([Host processes](/docs/guides/host-exec/#package-adjustments), "Package adjustments"; `WEBPOD_COMPAT=0` turns them off): `next dev` and `next build` get `--webpack` (Turbopack has no WebAssembly build: `WEBPOD_NODE=guest` runs next in the guest with it), and next loads SWC's wasm build when `@next/swc-wasm-nodejs` is installed: add it to the project's devDependencies, else next downloads it in the guest on its first start.
 - **`AsyncLocalStorage` follows `await`** in host processes, by a rewrite of their sources as they load: an async function's `toString()` shows the rewrite and a frame on a line with an `await` can have another column. `WEBPOD_ACF=0` turns it off (package managers and tsc run without it already).
 - **New options**: `hostExec.memoryBudgetMB` (2048, 768 on phones) and `hostExec.memoryWaitMs` (120 s): a tool whose manifest declares `memoryMB` waits for room, and exits 75 past the wait; one that declares 64 MB or less (a database's client) starts in `hostExec.memoryReserveMB` (128, besides the budget) when the budget has none. Node processes declare none: `maxProcesses` limits them as before. `hostExec.poolBurst` (3, 2 on phones): while processes start one after another the pool keeps that many booted Workers, as far as the memory budget has room (32 MB each), and goes back to `pool` 5 s after.
 - **host-exec's `dist/` has more files to serve**: a third of `host-node.js` is now in `host-node-<name>.js` chunks (listed in `host-node-chunks.json`), loaded when a process first needs one. A deployment that serves host-exec's Worker (the vite plugin, an execution origin) must serve them next to `worker.js`: copying the package's `dist/` whole does. Without one a warning names its URL and the process that needed it runs in the guest ([`packages/host-exec/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/host-exec/README.md), "Chunks").
@@ -47,7 +47,7 @@ New in 0.3.0: command-line tools built for WebAssembly as npm packages (`@webpod
 
 - The `node` and `node-fast` images' `PATH` (and host processes' default) has `/root/.webpod/bin` before the image's programs: an installed tool of the same name as one of the image's (`git`, `sqlite3`) is the one that runs. A manifest's `"shadow": false` commands go to `/root/.webpod/bin-low`, after them.
 - A tool runs on the host when host mode can give it what its manifest `needs`, else in the guest.
-- On 0.3.0 a login shell (`sh -l`, as webpod-examples' `mini-ide` terminal) has neither directory on `PATH` (Alpine's `/etc/profile` sets it anew) and no `HOME`: `export HOME=/root PATH="/root/.webpod/bin:$PATH:/root/.webpod/bin-low"` in it, or `<PodTerminal command="sh" env={{ HOME: "/root" }} />` for an app's terminal ([Tool packages](/docs/guides/tools/), "Files and PATH").
+- On 0.3.0 a login shell (`sh -l`, as webpod-examples' `mini-ide` terminal) has neither directory on `PATH` (Alpine's `/etc/profile` sets it anew) and no `HOME`: `export HOME=/root PATH="/root/.webpod/bin:$PATH:/root/.webpod/bin-low"` in it, or `<PodTerminal command="sh" env={{ HOME: "/root" }} />` for an app's terminal ([Tool packages](/docs/guides/tools/#files-and-path), "Files and PATH").
 - The GPL tools' (git, PHP) sources are offered as releases of `webpodjs/webpod-tools` (their `SOURCES.md`).
 - The guide, with every package's commands and limits: [Tool packages](/docs/guides/tools/).
 
@@ -67,10 +67,10 @@ New in 0.3.0: command-line tools built for WebAssembly as npm packages (`@webpod
 
 ## Workspace packs (opt-in in 0.3.1, by default in Safari, iOS and Firefox from 0.3.2)
 
-`workspace: { packs }` ([0.3.1](/docs/release-notes/0-3-1/) and [0.3.2](/docs/release-notes/0-3-2/)'s release notes, [`docs/design/workspace-packs.md`](https://github.com/webpodjs/webpod/blob/main/docs/design/workspace-packs.md)): a small file (past the inline limit, at most 256 KiB) a guest or host process closes goes into a pack, which costs the origin's quota its bytes, not the 1 MiB WebKit charges each object without `createWritable` (iOS 18), and which Firefox makes faster than a file of its own. 0.3.1 packed with `packs: true` and in WebKit only. From 0.3.2, unset means packs in Firefox and in WebKit where new files go through sync access handles (Safari, iOS: a quota of 2 GiB or more, or no `createWritable`), and none in WebKit with a smaller quota (Linux) or in Chromium; `true` packs in every browser, `false` in none.
+`workspace: { packs }` ([0.3.1](/docs/release-notes/0-3-1/) and [0.3.2](/docs/release-notes/0-3-2/)'s release notes, [`docs/design/workspace-packs.md`](https://github.com/webpodjs/webpod/blob/main/docs/design/workspace-packs.md)): a small file (past the inline limit, at most 256 KiB) a guest or host process closes goes into a pack, which costs the origin's quota its bytes, not the 1 MiB WebKit charges each object without `createWritable` (iOS 18), and which Firefox makes faster than a file of its own. 0.3.1 packed with `packs: true` and in WebKit only. From 0.3.2, unset means packs in Firefox and in WebKit where new files go through sync access handles (Safari, iOS: a quota of 2 GiB or more, or no `createWritable`), and none in WebKit with a smaller quota (Linux) or in Chromium; `true` packs in every browser, `false` in none. From 0.5, Chromium packs by default too.
 
 - **A pod with a packed file has a new format** that 0.3.0 and earlier refuse: `Pod.boot` rejects with `EIO: init: EIO: <pod>`, and nothing in the pod's OPFS changes; 0.3.1 and later open it as it is.
-- **To go back to 0.3.0, ship `workspace: { packs: false }` first**, also when the app never set `packs` (Safari, iOS and Firefox pack by default): at a pod's next open it writes the packed files back into files of their own and the store back to the format 0.3.0 reads (on iOS 18 each costs its 1 MiB again). When it cannot (a full origin), the FS Worker warns and the pod still needs a release with packs. Where packs are off by default no new pack is made, but files already packed stay so. `exportTar` and snapshots are the same in both formats.
+- **To go back to 0.3.0, ship `workspace: { packs: false }` first**, also when the app never set `packs` (Safari, iOS and Firefox pack by default, Chromium from 0.5): at a pod's next open it writes the packed files back into files of their own and the store back to the format 0.3.0 reads (on iOS 18 each costs its 1 MiB again). When it cannot (a full origin), the FS Worker warns and the pod still needs a release with packs. Where packs are off by default no new pack is made, but files already packed stay so. `exportTar` and snapshots are the same in both formats.
 - **Tabs of two releases**: a 0.3.0 tab left open on a pod that a tab with packs holds is served by it; when the holder closes, the old tab cannot take the pod over and its requests get no answer (nothing is lost). Reload old tabs after the deployment.
 
 ## Going back to 0.2.6 or 0.2.7
@@ -85,4 +85,4 @@ What 0.3.0 wrote opens on 0.2.6 and 0.2.7 (their FS Worker is the same): the wor
 4. Read a process's output while it runs, or use `pod.exec` / `outputBuffer`.
 5. Add `@next/swc-wasm-nodejs` to a next project that runs in fast mode.
 6. Keep `/workspace/.webpod/cache/` out of exports and repositories; commit a project's `.webpod/tools.json`.
-7. Before any return to 0.3.0, ship `workspace: { packs: false }` (Safari, iOS and Firefox pack by default from 0.3.2).
+7. Before any return to 0.3.0, ship `workspace: { packs: false }` (Safari, iOS and Firefox pack by default from 0.3.2, Chromium from 0.5).

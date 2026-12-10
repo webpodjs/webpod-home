@@ -48,7 +48,7 @@ const url = await pod.net.expose(3000, preview); // iframe.src = url
 
 ## 启动快照
 
-带有 `boot/boot.json` 的镜像目录（由 `webpod-build snapshot` 按 `bootPod` 的默认值制作：1 GiB 内存、2 GiB 数据盘、`/workspace`、客户机网络）会与镜像一起提供。该镜像的新 pod（其数据盘从未被写入）会恢复这个快照，而不是启动 Linux：几秒内即可就绪，而不是约 20 秒。如果它与引擎或 pod 的配置（内存、内核命令行、设备、镜像）不匹配，pod 会冷启动。构建时复制 `boot/`，但不包括原始的 `ram.img` 和 `data.img`（稀疏文件，只是其 `.wpz` 的后备）。
+带有 `boot/boot.json` 的镜像目录（由 `webpod-build snapshot` 按 `bootPod` 的默认值制作：1 GiB 内存、2 GiB 数据盘、`/workspace`、客户机网络）会与镜像一起提供。该镜像的新 pod（其数据盘从未被写入）会恢复这个快照，而不是启动 Linux：几秒内即可就绪，而不是约 20 秒。如果它与引擎或 pod 的配置（内存、内核命令行、设备、镜像）不匹配，pod 会冷启动。构建时复制 `boot/`，但不包括原始的 `ram.img` 和 `data.img`（稀疏文件，只是其 `.wpz` 的后备）。旁边其他客户机内存的变体（`boot-<ram>/`，如 webpod-images 的 `boot-384m/`）也会以同样的方式提供和复制，`bootPod` 会把它们全部传入（`images[name].bootVariants`）：SDK 选择与 `memory` 对应的那个，否则在手机或平板上选择内存最小的那个。
 
 ## 开发时的客户机网络
 
@@ -101,7 +101,7 @@ webpod({ engine, images, executionOrigin: {                      // vite build
 ```
 
 - `vite dev` 和 `vite preview` 在另一个回环地址名的端口 + 2 上提供它（可用 `port` 指定）：应用在 `localhost` 上时使用 `127.0.0.1`，反之亦然，这样才是另一个站点。只能在本机使用（它监听 127.0.0.1）。
-- `vite build` 输出到 `outDir`（默认 `dist-exec/`）：在 `webpod/v<version>/` 下放入 SDK 的 `dist`（作为 `sdk/`，含 `exec-frame.html` 和列出 `hosts` 的 `webpod-exec.json`）和它自己的一份引擎、Worker 和镜像，另有 `_headers`（Netlify、Cloudflare Pages）；其他主机需要相同的响应头。请把它托管在与应用不同的站点上，位于 `url`：其页面即为 `<url>webpod/v<version>/sdk/exec-frame.html`。这与 webpodexec.top 的布局相同，因此 `bootPod({ executionOrigin: "https://<host>/webpod/v<version>/sdk/exec-frame.html" })` 在 `dist-exec/` 的副本和 webpodexec.top 上都能启动。
+- `vite build` 输出到 `outDir`（默认 `dist-exec/`）：在 `webpod/v<version>/` 下放入 SDK 的 `dist`（作为 `sdk/`，含 `exec-frame.html` 和列出 `hosts` 的 `webpod-exec.json`）和它自己的一份引擎、Worker 和镜像，另有 `_headers`（Netlify、Cloudflare Pages）；其他主机需要相同的响应头。请把它托管在与应用不同的站点上，位于 `url`：其页面即为 `<url>webpod/v<version>/sdk/exec-frame.html`。这与 webpodexec.top 的布局相同，因此 `bootPod({ executionOrigin: "https://<host>/webpod/v<version>/sdk/exec-frame.html" })` 在 `dist-exec/` 的副本和 webpodexec.top 上都能启动；`url: "https://webpodexec.top/"` 则让构建产物直接在 webpodexec.top 上启动。
 
 ## 宿主进程
 

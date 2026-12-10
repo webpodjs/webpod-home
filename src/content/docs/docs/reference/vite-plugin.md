@@ -64,7 +64,7 @@ For types, add `/// <reference types="@webpodjs/vite-plugin/client" />` (or `"ty
 | `bootPod(options?)` | boots a pod of one of the plugin's images: `Promise<Pod>` |
 | `preview` | options for `pod.net.expose(port, preview)` and `<PodProvider preview>` |
 | `registerPreview()` | registers the preview service worker and waits until it is active (`bootPod` does it; `null` with a preview origin) |
-| `images` | the plugin's images by name: `{ imageUrl, manifestUrl, boot? }` |
+| `images` | the plugin's images by name: `{ imageUrl, manifestUrl, boot?, bootVariants? }` (`bootVariants`: its boot snapshots of other guest RAMs) |
 | `urls` | `{ engineManifest, fsWorker, netWorker, hostExec, hostExecTree, serviceWorker }` |
 | `base` | the assets' URL prefix, e.g. `"/webpod/v0.5.0/"` |
 | `devRelay` | `{ url, getToken }` under `vite dev` with the plugin's `devRelay`, else `null` |
@@ -80,12 +80,15 @@ For types, add `/// <reference types="@webpodjs/vite-plugin/client" />` (or `"ty
 | `cpus` | the boot snapshot's, else 1 | vCPUs |
 | `dataSize` | 2 GiB | data disk size, bytes |
 | `cmdline` | the boot snapshot's (`init_on_free=1`), else none | extra kernel arguments |
-| `boot` | the image's `boot/` | a boot snapshot URL for a new pod; `false` for none |
+| `boot` | the image's `boot/` and its variants (`boot-<ram>/`) | a boot snapshot URL for a new pod, or several; `false` for none |
+| `bootSnapshotResume` | `"first"` | `"always"`: every boot resumes on the snapshot's data disk again ([Booting](/docs/guides/booting/#boot-snapshots)) |
 | `workspace` | `true` | the shared `/workspace`; `false` for none |
 | `network` | guest networking on | `NetworkOptions`; `false` for none |
 | `fs` | | extra FS Worker init fields (`restore`, `workspace`, ...) |
 | `preview` | `true` | register the preview service worker before booting |
 | `hostExec` | | `HostExecOptions`; the plugin's Worker and tree are filled in, and the whole `/workspace` is shared |
 | `tools` | the image's `build.json` `tools` | tool packages the pod gets launchers for |
-| `executionOrigin` | the plugin's | `false`: boot in this page |
-| `onLog`, `onConsole` | warnings and errors to the console | engine and Worker logs; guest console bytes |
+| `executionOrigin` | the plugin's | `false`: boot in this page; a URL (`https://<host>/webpod/v<version>/sdk/exec-frame.html`): boot in that deploy of the same files |
+| `waitFor` | `"guest"` | `"host"`: resolve once the workspace and host processes are ready, the guest booting on (`pod.ready.guest`); `"workspace"`: once the workspace is, host processes starting on (`pod.ready.host`) |
+| `ephemeral` | | `Pod.boot`'s: nothing of the pod kept; `id` then names no storage |
+| `onLog`, `onConsole` | warnings and errors to the console | the engine's, the FS and net Workers' and host-exec's logs (`hostExec.onLog` takes host-exec's instead); guest console bytes |

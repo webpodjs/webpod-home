@@ -26,7 +26,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 
 `static boot(options?: BootOptions): Promise<Pod>`
 
-Boots a pod and resolves once its guest agent answers (and the shared workspace is mounted). Without `engine` or `backend` it rejects with `ENGINE_UNAVAILABLE`. In a Vite app, `bootPod()` from `virtual:webpod` calls it for you ([Vite plugin](/docs/reference/vite-plugin/#bootpodoptions)).
+Boots a pod and resolves once its guest agent answers (and the shared workspace is mounted), or sooner with `waitFor`. Without `engine` or `backend` it rejects with `ENGINE_UNAVAILABLE`. In a Vite app, `bootPod()` from `virtual:webpod` calls it for you ([Vite plugin](/docs/reference/vite-plugin/#bootpodoptions)).
 
 ### `BootOptions`
 
@@ -43,6 +43,9 @@ Boots a pod and resolves once its guest agent answers (and the shared workspace 
 | `executionOrigin` | `string \| false` | none; `Pod.defaultExecutionOrigin` with `hostExec.node` | URL of `exec-frame.html` on another site: the pod runs in a hidden iframe there. `false`: in this page |
 | `tools` | `ToolLock[]` | | tool packages the pod gets launchers for, downloaded on first use |
 | `outputBuffer` | `number` | 1 MiB | default `SpawnOptions.outputBuffer` of the pod's processes |
+| `waitFor` | `"workspace" \| "host" \| "guest"` | `"guest"` | when `Pod.boot` resolves: once the FS Worker serves the workspace, once host processes are ready, or once the guest is up ([Booting](/docs/guides/booting/#before-the-guest-is-up)) |
+| `ephemeral` | `boolean \| { maxBytes?, cache? }` | | keep nothing of the pod in the origin's storage ([Files and snapshots](/docs/guides/files/#ephemeral-pods)); needs `engine.fs` as data or with `ephemeral` in its init; not with `persist` |
+| `guest` | `boolean` | `true` | `false`: a host-only pod, without an engine or a guest: host processes on the workspace and the host shares (needs `hostExec.node` and `engine.fs` without an image) |
 | `backend` | `PodBackend \| (config) => PodBackend` | | a custom backend instead of the engine |
 
 ### `EngineOptions`
@@ -52,14 +55,15 @@ Boots a pod and resolves once its guest agent answers (and the shared workspace 
 | `manifestUrl` | (required) | URL of the engine build's `engine-manifest.json` |
 | `fs` | | the FS Worker: `() => fsWorker(url, init)` (a factory: the engine starts while it opens its volumes, and a failed boot snapshot can fall back to a cold boot), or an awaited attachment |
 | `net` | | the net Worker: `netWorker(url, options?)`; also gives previews and `pod.fetch` |
-| `bootSnapshot` | | URL of a published boot snapshot (`<image>/boot/`), resumed by a new pod; needs `fs` as a factory |
+| `bootSnapshot` | | URL of a published boot snapshot (`<image>/boot/`), resumed by a new pod, or several: an image's variants of other guest RAMs (`boot-384m/`), of which the one of `memory` is taken, else on a phone or tablet the one of the least memory; needs `fs` as a factory |
+| `bootSnapshotResume` | `"first"` | `"always"`: every boot resumes the boot snapshot on its data disk again, which discards what the guest changed outside the shares (by default a later boot resumes a 0.5 snapshot on the pod's own disk) |
 | `snapshot`, `snapshotFallback` | | resume a memory snapshot (`pod.backend.snapshotMemory(name)`); falls back to a cold boot unless `snapshotFallback: false` |
 | `cmdline` | a boot snapshot's | extra kernel command line |
 | `freezePaths` | `["/data"]` | file systems frozen around a disk snapshot |
 | `caCertificate` | the net Worker's pod CA | CA certificate (PEM) installed in the guest's trust stores |
 | `onLog(level, text)` | warnings to the console | engine and Worker logs |
 | `onConsole(bytes)` | | the guest console's bytes from the first one |
-| `engineTimeoutMs` | 60000 | until the engine reports its channels (visible time, after the engine's download) |
+| `engineTimeoutMs` | 60000 | until the engine reports its channels (visible time with the main thread free, after the engine's download) |
 | `bootTimeoutMs` | 120000 | from the channels to the agent's hello (waits on while downloads make progress) |
 | `downloadStallMs` | 30000 | a download the boot waits for may go this long without progress |
 | `agentRestarts` | 3 | agent restarts within a minute that the pod goes on after |
@@ -79,11 +83,12 @@ With `executionOrigin`, `engine.fs` and `engine.net` are given as data, `{ url, 
 | Field | |
 |---|---|
 | `podId` | the pod's storage name in OPFS |
-| `imageUrl`, `manifestUrl` | the image's `root.erofs` and `root.erofs.wpim` (`.wpz` and `.prefetch.json` next to it are found by name) |
+| `imageUrl`, `manifestUrl` | the image's `root.erofs` and `root.erofs.wpim` (`.wpz` and `.prefetch.json` next to it are found by name); `imageUrl: null`: no disks, for a host-only pod |
 | `dataSize` | data disk size in bytes |
 | `workspace` | `{}` for the shared `/workspace` (`mountPoint`, `localPaths` (default `["node_modules"]`), `packs`), or `false` |
 | `restore` | a snapshot to restore before serving |
-| `shares` | host shares (`["webpod-home", "webpod-tmp"]` for `node-fast`) |
+| `shares` | host shares (`["webpod-home", "webpod-tmp"]` for `node-fast`; `webpod-trees` for host processes' read-only trees in the guest, with an image built with it) |
+| `ephemeral` | `true` or `{ maxBytes?, cache? }`: the disks, the workspace and the shares in memory (`Pod.boot({ ephemeral })` adds it when `engine.fs` is given as data) |
 | `dataBackend` | `"auto"` (default), `"opfs"`, `"idb"` or `"memory"` |
 
 The full list is in [`packages/fs-worker/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/fs-worker/README.md). `netWorker` returns the net Worker's attachment (`@webpodjs/net-worker`'s `dist/worker.js`); its options are `network`, `onLog` and `caKey` ([`packages/net-worker/README.md`](https://github.com/webpodjs/webpod/blob/main/packages/net-worker/README.md)).
@@ -92,6 +97,9 @@ The full list is in [`packages/fs-worker/README.md`](https://github.com/webpodjs
 
 | | |
 |---|---|
+| `Pod.listStorage(options?)` | the pods that have storage in this origin: `Promise<{ id, inUse, bytes? }[]>`. `executionOrigin`: those of a pod's execution origin (as its `Pod.boot`'s); `sizes: true` adds `bytes` |
+| `Pod.deleteStorage(id, options?)` | deletes a pod's data disk, snapshots, workspace, home share, pod CA and IndexedDB stores: `Promise<{ removed: string[] }>`; `EBUSY` while it is in use unless `wait: true` (`signal` gives up); `executionOrigin`, `caKey` ([Files and snapshots](/docs/guides/files/#listing-and-deleting-pods)) |
+| `Pod.allowSameSiteExecutionOrigin` | `false` (default): an execution origin on the app's site is refused; `true` allows one, with a warning: its code gets the app's SameSite cookies ([Execution origin](/docs/guides/execution-origin/#hosting-it)) |
 | `Pod.defaultExecutionOrigin` | where pods with `hostExec.node` and no `executionOrigin` run: `DEFAULT_EXECUTION_ORIGIN`, `https://webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html`. Set it to your own, or `false` for the page |
 | `Pod.defaultPreviewRelay` | where `pod.net.expose` shows previews without a `relay`: `DEFAULT_PREVIEW_RELAY`, `https://{id}.webpodsandbox.top/v<VERSION>/preview-relay.html`. Set it to your own, or `false` for the app's origin |
 
@@ -104,10 +112,14 @@ Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's o
 | `pod.id` | a random id of this pod, used in preview URLs |
 | `pod.config` | `{ image, memoryBytes, cpus, persist, mode }` |
 | `pod.mode` | `"iso"` (cross-origin isolated) or `"noiso"` |
+| `pod.ready` | `{ workspace, host, guest }`: promises of the boot's stages, for a pod booted with `waitFor` (`guest` rejects with why the guest did not come up) |
+| `pod.guestState` | `"booting"`, `"ready"`, `"failed"` or `"none"` (a host-only pod) |
 | `pod.spawn(command, args?, options?)` | starts a process: `PodProcess` |
 | `pod.exec(command, args?, options?)` | runs a process to completion: `Promise<ExecResult>` |
 | `pod.fs` | the guest file system: `PodFs` |
 | `pod.net.expose(port, options?)` | a URL showing a guest port, for an iframe |
+| `pod.net.unexpose(port)` | withdraws that port's preview: its URL answers 503 until `expose` serves it again |
+| `pod.net.on("listen" \| "close", listener)`, `pod.net.listening()` | the pod's listening TCP ports, `{ port, address, runner, pid, command? }`: a new `listen` listener first gets the open ones ([Previews](/docs/guides/previews/#listening-ports)) |
 | `pod.net.connect(port)` | a raw TCP connection to a guest port: `{ readable, writable, abort() }`; `ECONNREFUSED` if nothing listens |
 | `pod.fetch(input, init?)` | `fetch()` against a server in the pod (`http://localhost:PORT/...`) |
 | `pod.snapshot(name, meta?)` | takes a disk snapshot: `Promise<SnapshotInfo>` |
@@ -116,9 +128,10 @@ Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's o
 | `pod.hostExec` | `PodHostExec` |
 | `pod.console` | the guest console: `{ readable, writable }` byte streams |
 | `pod.on("agent-restart", listener)` | the guest agent started a new session; returns an unsubscribe function |
-| `pod.backend` | the backend the pod runs on (an engine backend, or a `RemoteBackend` in an execution origin) |
+| `pod.on("released", listener)` | the page came back from the back/forward cache and the pod was disposed; `event.preventDefault()` keeps the page from reloading ([Browser support and storage](/docs/guides/browser-support/#pages-in-the-backforward-cache)) |
+| `pod.backend` | the backend the pod runs on (an engine backend, or a `RemoteBackend` in an execution origin); its `storage.lost` is `{ since, seen }` at the boot that found the pod's storage cleared, `storage.fresh` whether every store was new ([Browser support and storage](/docs/guides/browser-support/#storage-the-browser-cleared)) |
 | `pod.disposed` | whether `dispose()` was called |
-| `pod.dispose()` | stops the pod; resolves once storage is flushed. Later calls fail with `DISPOSED` |
+| `pod.dispose(options?)` | stops the pod; resolves once storage is flushed. Later calls fail with `DISPOSED`. `{ deleteStorage: true }`: then deletes its storage, where it ran |
 
 ## Processes
 
@@ -186,7 +199,7 @@ interface PodFs {
   chmod(path: string, mode: number): Promise<void>;
   symlink(target: string, path: string): Promise<void>;
   readlink(path: string): Promise<string>;
-  watch(path: string, listener: (events: FsEvent[]) => void, options?: { recursive?: boolean }): Promise<{ close(): Promise<void> }>;
+  watch(path: string, listener: (events: FsEvent[]) => void, options?: { recursive?: boolean; exclude?: string[] }): Promise<{ close(): Promise<void> }>; // batches at most every 30 ms or so
   sync?(): Promise<void>; // everything written so far on storage
 }
 
@@ -272,20 +285,22 @@ Restore a snapshot by booting with `fsWorker(url, { ...init, restore: name })` (
 |---|---|---|
 | `node` | `false` | run `node`, `npm` and `npx` on the host |
 | `workerUrl` | the execution origin's `host-exec/worker.js` | @webpodjs/host-exec's `dist/worker.js`; required in the page |
-| `tree` | `tree.bin` next to `workerUrl` | npm's read-only tree (`webpod-npm-tree-<version>.bin`), a URL or an `ArrayBuffer`; without it node runs, npm does not |
+| `tree` | `tree.bin` next to `workerUrl` | npm's read-only tree (`webpod-npm-tree-<version>.bin`), a URL or an `ArrayBuffer`, or several, each over the ones before; without it node runs, npm does not |
 | `pool`, `poolBurst` | 1, 3 | booted Workers kept ready |
 | `maxProcesses` | 8 (6 on constrained devices) | host processes alive at once |
 | `maxThreads` | twice `maxProcesses` | `worker_threads` alive at once |
 | `memoryBudgetMB` | 2048 (768 on constrained devices) | host memory for processes that declare theirs (tool packages) |
 | `env`, `uid`, `gid`, `commands`, `execPath` | | environment, identity, the commands run as host node (default `node`, `npm`, `npx`), node's path in the image |
-| `onLog(level, text)` | | host-exec logs |
+| `workerOptions` | | the host Workers' boot options (`clientSpinUs`, default 50: how long a blocking 9P wait spins before it sleeps) |
+| `onLog(level, text)` | | host-exec logs (`bootPod` passes its own `onLog` when this is unset) |
 
 `pod.hostExec`:
 
 ```ts
 interface PodHostExec {
-  readonly status: { node: "on" | "off" | "unavailable"; reason?: string; runners: "node"[] };
+  readonly status: { node: "on" | "off" | "unavailable" | "starting"; reason?: string; runners: "node"[] };
   enabled: boolean; // false: processes started from now on run in the guest
+  addTree(tree: HostTree | HostTree[], options?: { roots?: string[] }): Promise<void>; // more read-only files at "/", over the others
   on(event: "fallback", listener: (e: { pid: number | null; argv: string[]; reason: string; rerun: boolean }) => void): () => void;
 }
 ```
@@ -313,7 +328,7 @@ try {
 
 | Code | |
 |---|---|
-| `ENOENT`, `EEXIST`, `ENOTDIR`, `EISDIR`, `ENOTEMPTY`, `EACCES`, `EPERM`, `EXDEV`, `EBUSY`, `EIO` | file system errors, as POSIX |
+| `ENOENT`, `EEXIST`, `ENOTDIR`, `EISDIR`, `ENOTEMPTY`, `EACCES`, `EPERM`, `EROFS`, `EXDEV`, `EBUSY`, `EIO` | file system errors, as POSIX (`EBUSY` also: `Pod.deleteStorage` of a pod in use) |
 | `EINVAL` | an invalid argument or option |
 | `ENOSPC` | the origin's storage is full |
 | `ENOBUFS` | `pod.exec` past `maxBuffer` |

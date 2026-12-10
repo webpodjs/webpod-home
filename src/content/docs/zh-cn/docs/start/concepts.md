@@ -24,7 +24,9 @@ pod 是一台在浏览器中仿真的 x86-64 Linux 机器。本页介绍它的�
 
 `Pod` 是 SDK 中代表一台机器的句柄：`Pod.boot()`（或 Vite 插件的 `bootPod()`）启动它，它的 API 用于运行进程（`pod.exec`、`pod.spawn`）、读写文件（`pod.fs`）、访问其中的服务器（`pod.net.expose`、`pod.fetch`、`pod.net.connect`）、拍摄快照和安装工具。`pod.dispose()` 停止它并把存储写回。
 
-每个 pod 都有一个 **id**（`bootPod({ id })`、`Pod.boot({ persist })`），用于命名它的持久化存储：页面重新加载后以相同的 id 启动，会打开同一组磁盘，文件和已安装的包都还在。
+每个 pod 都有一个 **id**（`bootPod({ id })`、`Pod.boot({ persist })`），用于命名它的持久化存储：页面重新加载后以相同的 id 启动，会打开同一组磁盘，文件和已安装的包都还在。`Pod.listStorage()` 和 `Pod.deleteStorage(id)` 用于列出和删除有存储的 pod；**临时** pod（`ephemeral: true`）不保留任何内容。
+
+`Pod.boot` 在客户机就绪后 resolve。设置 `waitFor: "host"` 时，pod 自身这一侧（工作区、net Worker、宿主进程）就绪即 resolve；设置 `waitFor: "workspace"` 时，工作区就绪即 resolve，Linux 在后台继续启动：`pod.ready` 和 `pod.guestState` 说明启动进行到了哪一步（[启动 pod](/zh-cn/docs/guides/booting/#客户机就绪之前)）。
 
 ## 引擎
 
@@ -40,7 +42,7 @@ pod 是一台在浏览器中仿真的 x86-64 Linux 机器。本页介绍它的�
 
 ### 启动快照
 
-发布的镜像带有一个**启动快照**（`boot/`）：一个已经启动完成、代理程序已就绪的 pod 的内存和设备状态。新的 pod 会恢复这个快照，而不是启动 Linux，因此几秒内即可就绪，而不是大约 20 秒。启动快照与制作它的引擎构建绑定：请使用同一版本的引擎和镜像，否则首次启动将是冷启动。
+发布的镜像带有一个**启动快照**（`boot/`）：一个已经启动、并由其 initramfs 停在挂载 pod 数据盘之前的客户机的内存和设备状态。pod 会恢复这个快照，而不是启动 Linux：首次启动如此，之后的启动也如此（使用自己的数据盘），因此几秒内即可就绪，而不是大约 20 秒。启动快照与制作它的引擎构建绑定：请使用同一版本的引擎和镜像，否则首次启动将是冷启动。
 
 ## 存储
 
@@ -49,6 +51,7 @@ pod 是一台在浏览器中仿真的 x86-64 Linux 机器。本页介绍它的�
 | `/` | 只读镜像，以数据盘作为其 overlay 的上层 | 写入 `/` 中任何位置的内容都会进入数据盘 |
 | `/data` | 数据盘：存放在 OPFS 分块中的 ext4 | 持久化，每个 pod id 一个；占用的配额取决于客户机实际写入的数据 |
 | `/workspace` | OPFS 中的共享 9P 卷 | 页面（`pod.fs`）、客户机进程和宿主进程都可以读写，带实时变更通知，并可跨标签页共享 |
+| `/root`、`/tmp` | 宿主共享，在 `node-fast` 上使用宿主进程时：`$HOME` 在 OPFS 中，`/tmp` 在内存中 | 由客户机进程和宿主进程共享 |
 
 **FS Worker**（`@webpodjs/fs-worker`）负责这三者：镜像缓存、数据盘和工作区，以及它们的快照。见[文件与快照](/zh-cn/docs/guides/files/)。
 
@@ -64,7 +67,7 @@ pod 是一台在浏览器中仿真的 x86-64 Linux 机器。本页介绍它的�
 
 ## 宿主进程与工具
 
-客户机的仿真 CPU 兼容性好，但运行 JavaScript 工具链很慢。**宿主进程**（实验性，`hostExec`）在 Web Worker 中用浏览器自身的 JavaScript 引擎运行 `node`、`npm` 和 `npx`，它们与客户机使用相同的文件（`/workspace`、`$HOME`、`/tmp`）、网络和端口；它们无法运行的内容会回退到客户机。`node-fast` 镜像让 pod 中启动的每个 `node`（无论来自终端还是 npm 脚本）都成为宿主进程。见[宿主进程](/zh-cn/docs/guides/host-exec/)。
+客户机的仿真 CPU 兼容性好，但运行 JavaScript 工具链很慢。**宿主进程**（实验性，`hostExec`）在 Web Worker 中用浏览器自身的 JavaScript 引擎运行 `node`、`npm` 和 `npx`，它们与客户机使用相同的文件（`/workspace`、`$HOME`、`/tmp`）、网络和端口；它们无法运行的内容会回退到客户机。`node-fast` 镜像让 pod 中启动的每个 `node`（无论来自终端还是 npm 脚本）都成为宿主进程；宿主进程与客户机共享 unix 套接字和只读树（自 0.5 起）。**纯宿主 pod**（`guest: false`）只有宿主进程，完全没有客户机。见[宿主进程](/zh-cn/docs/guides/host-exec/)。
 
 **工具包**（`@webpodjs/tool-<name>`）是为 WebAssembly 构建的命令行工具：`git`、`ripgrep`、`jq`、`sqlite3`、Python、PostgreSQL 等。`node` 和 `node-fast` 镜像中的 `wpm` 负责安装它们；配合宿主进程时，它们在浏览器的 WebAssembly 引擎上运行。见[工具包](/zh-cn/docs/guides/tools/)。
 
