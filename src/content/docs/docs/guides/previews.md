@@ -50,6 +50,7 @@ Host processes' ports are always reported. The guest's need an agent that watche
 - Responses carry `Cross-Origin-Embedder-Policy` so that they load inside cross-origin isolated pages; `Set-Cookie` cannot be set on synthetic responses and is dropped.
 - When the page that owns the pod is gone, previews answer 503 `Pod not running` (`x-webpod-error: pod-not-running`); so do a port's previews once `pod.net.unexpose(port)` withdrew it (`Preview not exposed`; a WebSocket to that port from a preview fails).
 - **Servers that are starting**: a navigation (a GET of a page) that the server answers with 502, 503 or 504 within 20 s of its port's first answer is retried after 0.5, 1, 2 and then every 4 s, the preview showing that the server is starting meanwhile. Subresources, other methods and `pod.fetch` are not retried. `expose(port, { startRetry: false })` turns it off; a number sets the seconds.
+- **Firefox's console message on a reload**: in Firefox, each reload of a preview whose page has a streamed response open logs `Failed to load ''. A ServiceWorker intercepted the request and encountered an unexpected error.` in the console. A dev server's live reload is such a response (an `EventSource`). Firefox logs this whenever a page leaves a service worker's streamed response, and nothing fails.
 
 ## Where previews run
 

@@ -38,6 +38,7 @@ sidebar:
 
 - **自己部署的执行源**（`dist-exec/` 的副本、自己的主机）必须换成 0.5 的，与每个版本相同。0.5 之前的执行源会拒绝 `waitFor: "workspace"`（`UNSUPPORTED`，消息以 `UNSUPPORTED: waitFor "workspace":` 开头），并以 `UNSUPPORTED` 回答 `Pod.listStorage({ executionOrigin })` 和 `Pod.deleteStorage(id, { executionOrigin })`。
 - **为每个文件发送 `Document-Isolation-Policy: isolate-and-require-corp`**，与 COEP 和 CORP 放在一起（`dist-exec/_headers` 以及 `vite dev`/`vite preview` 已经如此）。没有它时，如果上层页面是用 DIP 而非 COOP/COEP 隔离的，或者没有隔离，Chromium 不会隔离该 iframe，宿主进程也无法在其中运行（[部署](/zh-cn/docs/guides/execution-origin/)，“执行源”）。
+- **webpodexec.top 只提供 0.4 和 0.5 两条版本线**：从 0.5.0 起，它只提供最新的次版本线和它之前的一条（见 [webpod-exec 的 README](https://github.com/webpodjs/webpod-exec#versions-served) 的“Versions served”），因此 0.6.0 会移除 0.4.x。仍在使用 0.3.4 或更早版本 SDK、其 pod 使用默认执行源（使用 `hostExec.node` 且未设置 `executionOrigin`）的应用将无法在那里启动（`ENGINE_UNAVAILABLE`：iframe 没有响应）。这些应用可以升级、自己部署执行源，或用 `executionOrigin: false` 让 pod 在自己的页面中运行（仅限可信代码）。
 
 ## 存储
 
@@ -51,4 +52,5 @@ sidebar:
 ## 镜像与宿主进程
 
 - **自己的镜像**需要 0.5 的 agent，宿主进程的 unix 套接字才能到达客户机：使用旧 agent 时，unix 套接字只在宿主进程之间连接，与 0.4 相同。只有用 `webpod-trees` 共享构建的镜像（`webpod-build build --share webpod-trees`，其启动快照中包含该共享），只读树才会进入客户机。请用 0.5 的 `webpod-build snapshot` 和 0.5 的引擎重新制作它们的启动快照（它拒绝更早的引擎），`--data` 设为你的 pod 数据盘的大小。在 Linux 上请以 root 运行，或先执行 `sysctl vm.unprivileged_userfaultfd=1`：这样它会记录恢复时访问 RAM 的顺序，并按该顺序打包 RAM，首次启动的按需加载需要这一顺序。没有 userfaultfd 时（其他系统、禁止它的容器），它会给出警告并按块的顺序打包 RAM，首次启动会像 0.4 一样在客户机运行之前整体恢复 RAM。
+- **FS Worker 会把镜像 build.json 声明的宿主共享加入 `init.shares`**，放在最前面并保持其顺序，与其启动快照的设备一致。为 `node-fast` 传入 0.4 的 `["webpod-home", "webpod-tmp"]` 的应用也会得到 0.5 的 `webpod-trees`，其 Pod 可以恢复。不传 `shares` 启动的 Pod 现在也会得到镜像的共享：`node-fast` 供宿主进程使用的 `/root` 和 `/tmp`，启用 `hostExec` 时客户机会挂载它们。不启用 `hostExec` 时，客户机的 `/root` 和 `/tmp` 仍是它自己的，在 `pod.fs` 中也是如此。
 - **宿主进程的同步文件调用在休眠前最多自旋 50 µs** 等待回复，这段时间会占用一个 CPU 核心。`hostExec: { workerOptions: { clientSpinUs: 0 } }` 会立即休眠，与 0.4 相同。

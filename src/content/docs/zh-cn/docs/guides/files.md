@@ -59,7 +59,7 @@ for (const [path, text] of files) await pod.fs.writeFile(path, text, { durable: 
 await pod.fs.sync(); // 全部写入存储
 ```
 
-页面被隐藏或关闭（`pagehide`）时，pod 也会写回客户机和 FS Worker 的数据；`pod.dispose()` 在 FS Worker 写回后才 resolve。
+页面被隐藏或关闭（`pagehide`）时，pod 也会写回客户机和 FS Worker 的数据；`pod.dispose()` 在 FS Worker 写回后才 resolve。从镜像的启动快照首次启动后不久，它还会等待快照的 RAM 存储完毕（[启动 pod](/zh-cn/docs/guides/booting/#释放)）。
 
 ## 监听变更
 

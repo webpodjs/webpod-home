@@ -59,7 +59,7 @@ for (const [path, text] of files) await pod.fs.writeFile(path, text, { durable: 
 await pod.fs.sync(); // all of them on storage
 ```
 
-The pod also flushes the guest and the FS Worker when the page is hidden or goes away (`pagehide`), and `pod.dispose()` resolves once the FS Worker has flushed.
+The pod also flushes the guest and the FS Worker when the page is hidden or goes away (`pagehide`), and `pod.dispose()` resolves once the FS Worker has flushed. Soon after a first boot from the image's boot snapshot, it also waits for the snapshot's RAM to be stored ([Booting a pod](/docs/guides/booting/#disposing)).
 
 ## Watching for changes
 

@@ -186,6 +186,8 @@ const f = await detectFeatures();
 
 当不再需要 pod 时，调用 `await pod.dispose()`：它会停止引擎，并在 FS Worker 写回所有待写入的数据后 resolve。之后对该 pod 的调用会以 `DISPOSED` 失败。页面被隐藏或关闭（`pagehide`）时，pod 也会写回客户机和 FS Worker 的数据。`pod.dispose({ deleteStorage: true })` 还会删除它的存储（[文件与快照](/zh-cn/docs/guides/files/#列出与删除-pod)）。进入往返缓存的页面会释放它的 pod（[浏览器支持与存储](/zh-cn/docs/guides/browser-support/#往返缓存中的页面)）。
 
+pod 首次从镜像的启动快照启动后不久，dispose 可能需要约 20 秒：它会存储快照的 RAM，使 pod 下次启动时能够恢复而不必冷启动。pod 空闲后（启动后 10–20 秒）也会自行存储，此后的 dispose 很快。如果不想等待，可以让 dispose 在后台完成（`void pod.dispose()`）。在此期间若在本页面或其他标签页中再次启动同一 pod，这次启动不会等待存储：dispose 会在一秒内停止存储并释放该 pod，那次启动可能为冷启动。`pod.dispose({ deleteStorage: true })` 不会存储它。
+
 ## 多个 pod
 
 一个页面可以运行多个 pod，各自使用不同的 id。`network.lan` 相同的 pod 可以通过主机名互相访问（[网络](/zh-cn/docs/guides/networking/#pod-之间互相通信)）。

@@ -186,6 +186,8 @@ Downloads are not timed: the engine's download fails only when it makes no progr
 
 Call `await pod.dispose()` when the pod is no longer needed: it stops the engine and resolves once the FS Worker has flushed pending writes. Further calls on the pod fail with `DISPOSED`. The pod also flushes the guest and the FS Worker when the page is hidden or goes away (`pagehide`). `pod.dispose({ deleteStorage: true })` deletes its storage too ([Files and snapshots](/docs/guides/files/#listing-and-deleting-pods)). A page that goes into the back/forward cache lets go of its pod ([Browser support and storage](/docs/guides/browser-support/#pages-in-the-backforward-cache)).
 
+Soon after a pod's first boot from its image's boot snapshot, a dispose can take up to about 20 s. It stores the snapshot's RAM so that the pod's next boot resumes instead of booting cold. The pod also stores it by itself once it is quiet, 10–20 s after the boot, and a dispose after that is quick. If you don't want to wait, leave the dispose to finish in the background (`void pod.dispose()`). A boot of the same pod meanwhile, in the page or another tab, doesn't wait for the store: the dispose stops storing within a second and lets go of the pod, and that boot may be cold. `pod.dispose({ deleteStorage: true })` doesn't store it.
+
 ## Several pods
 
 A page may run several pods, each with its own id. Pods with the same `network.lan` reach each other by host name ([Networking](/docs/guides/networking/#pods-talking-to-each-other)).

@@ -50,6 +50,7 @@ const open = await pod.net.listening(); // [{ port: 5173, address: "::", runner:
 - 响应带有 `Cross-Origin-Embedder-Policy`，以便在跨源隔离的页面中加载；合成响应无法设置 `Set-Cookie`，该响应头会被丢弃。
 - 拥有该 pod 的页面关闭后，预览返回 503 `Pod not running`（`x-webpod-error: pod-not-running`）；`pod.net.unexpose(port)` 撤销某个端口后，该端口的预览也是如此（`Preview not exposed`；预览中连向该端口的 WebSocket 会失败）。
 - **正在启动的服务器**：在端口首次响应后的 20 秒内，如果服务器对导航请求（页面的 GET）返回 502、503 或 504，预览会在 0.5、1、2 秒后重试，之后每 4 秒重试一次，期间显示服务器正在启动。子资源、其他方法和 `pod.fetch` 不会重试。`expose(port, { startRetry: false })` 关闭此行为；传入数字则设置秒数。
+- **Firefox 重新加载时的控制台信息**：在 Firefox 中，如果预览页面上有尚未结束的流式响应，预览每次重新加载时控制台都会输出 `Failed to load ''. A ServiceWorker intercepted the request and encountered an unexpected error.`。开发服务器的实时重载就是这样的响应（`EventSource`）。只要页面离开由 Service Worker 提供的流式响应，Firefox 就会输出这条信息，并没有出错。
 
 ## 预览在哪里运行
 
