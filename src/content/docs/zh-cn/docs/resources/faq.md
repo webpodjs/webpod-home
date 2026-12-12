@@ -29,9 +29,9 @@ sidebar:
 
 ## 故障排查
 
-### `crossOriginIsolated` 为 false，或 `SharedArrayBuffer is not defined`
+### `NOT_ISOLATED`、`crossOriginIsolated` 为 false，或 `SharedArrayBuffer is not defined`
 
-页面没有带上 `Cross-Origin-Opener-Policy: same-origin` 和 `Cross-Origin-Embedder-Policy: require-corp`，或者它的某个子资源破坏了隔离。每个子资源都必须是同源的、支持 CORS 的，或者带有 `Cross-Origin-Resource-Policy: cross-origin`，并且 Worker 的脚本也需要同样的两个响应头。见[部署](/zh-cn/docs/guides/deployment/#响应头)；对于无法设置自定义响应头的主机，请使用 `ensureCrossOriginIsolation`（[启动 pod](/zh-cn/docs/guides/booting/#跨源隔离)）。
+页面没有带上 `Cross-Origin-Opener-Policy: same-origin` 和 `Cross-Origin-Embedder-Policy: require-corp`，或者它的某个子资源破坏了隔离。每个子资源都必须是同源的、支持 CORS 的，或者带有 `Cross-Origin-Resource-Policy: cross-origin`，并且 Worker 的脚本也需要同样的两个响应头。见[部署](/zh-cn/docs/guides/deployment/#响应头)；对于无法设置自定义响应头的主机，请使用 `ensureCrossOriginIsolation`（[启动 pod](/zh-cn/docs/guides/booting/#跨源隔离)）。从 0.6.0 起，`Pod.boot` 会立即以 `NOT_ISOLATED` reject，其消息说明在当前浏览器中怎样能让页面隔离。在 Firefox 和 Safari 中，位于其他站点未隔离页面 iframe 中的应用，无论发送什么都无法被隔离：请提供 `openIsolated()`，在独立窗口中打开（[部署](/zh-cn/docs/guides/deployment/#没有跨源隔离时)）。
 
 ### `ENGINE_UNAVAILABLE`
 

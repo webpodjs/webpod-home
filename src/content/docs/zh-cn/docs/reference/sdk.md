@@ -37,7 +37,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `cpus` | `number` | 1 | vCPU 数；大于 1 时需要跨源隔离 |
 | `persist` | `string` | | 持久化卷的名称；也用作 pod CA 的键（指纹保持稳定） |
 | `image` | `string` | `"webpod/base"` | 记录在 `pod.config` 中的镜像名 |
-| `isolation` | `"auto" \| "require"` | `"auto"` | `"require"` 在没有跨源隔离时以 `UNSUPPORTED` 失败 |
+| `isolation` | `"auto" \| "require"` | `"auto"` | `"require"` 在没有跨源隔离时以 `NOT_ISOLATED` 失败（0.6.0 之前为 `UNSUPPORTED`） |
 | `network` | `NetworkOptions` | | 客户机网络；需要 `engine.net` |
 | `hostExec` | `HostExecOptions` | 关闭 | 宿主进程（实验性） |
 | `executionOrigin` | `string \| false` | 无；有 `hostExec.node` 时为 `Pod.defaultExecutionOrigin` | 另一个站点上 `exec-frame.html` 的 URL：pod 在那里的隐藏 iframe 中运行。`false`：在当前页面中运行 |
@@ -45,7 +45,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `outputBuffer` | `number` | 1 MiB | pod 中进程的默认 `SpawnOptions.outputBuffer` |
 | `waitFor` | `"workspace" \| "host" \| "guest"` | `"guest"` | `Pod.boot` 何时 resolve：FS Worker 提供工作区时、宿主进程就绪时，或客户机就绪时（[启动 pod](/zh-cn/docs/guides/booting/#客户机就绪之前)） |
 | `ephemeral` | `boolean \| { maxBytes?, cache? }` | | 不在源的存储中保留 pod 的任何内容（[文件与快照](/zh-cn/docs/guides/files/#临时-pod)）；需要以数据形式提供 `engine.fs`，或在其 init 中带上 `ephemeral`；不能与 `persist` 同时使用 |
-| `guest` | `boolean` | `true` | `false`：纯宿主 pod，没有引擎和客户机，只在工作区和宿主共享上运行宿主进程（需要 `hostExec.node`，以及不带镜像的 `engine.fs`） |
+| `guest` | `boolean \| "on-demand"` | `true` | `false`：纯宿主 pod，没有引擎和客户机，只在工作区和宿主共享上运行宿主进程（需要 `hostExec.node`，以及不带镜像的 `engine.fs`）。`"on-demand"`（0.6.0）：接受完整 pod 选项的纯宿主 pod，直到 `pod.attachGuest()` 把客户机启动进来 |
 | `backend` | `PodBackend \| (config) => PodBackend` | | 代替引擎的自定义后端 |
 
 ### `EngineOptions`
@@ -99,6 +99,8 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 |---|---|
 | `Pod.listStorage(options?)` | 在本源中有存储的 pod：`Promise<{ id, inUse, bytes? }[]>`。`executionOrigin`：某个 pod 的执行源中的 pod（与其 `Pod.boot` 的取值相同）；`sizes: true` 会加上 `bytes` |
 | `Pod.deleteStorage(id, options?)` | 删除一个 pod 的数据盘、快照、工作区、主目录共享、pod CA 和 IndexedDB 存储：`Promise<{ removed: string[] }>`；pod 正在使用时以 `EBUSY` 失败，除非 `wait: true`（`signal` 用于放弃等待）；`executionOrigin`、`caKey`（[文件与快照](/zh-cn/docs/guides/files/#列出与删除-pod)） |
+| `Pod.listSharedStorage(options?)` | 源中各 pod 共享、`listStorage` 不计入的内容（0.6.0）：`Promise<{ tools, imageChunks?, snapshotChunks? }>`，`tools` 是为所有 pod 只保存一份的工具包（`{ name, version, integrity, bytes, lastUsed, inUse }`）；`sizes: true` 加上镜像和快照缓存的字节数；`executionOrigin` 同上 |
+| `Pod.deleteSharedStorage({ tools, executionOrigin? })` | 删除工具包（`tools: true`，或它们的 integrity），正在使用的除外：`Promise<{ removed, inUse }>`；工具包被删除的 pod 下次使用时会重新下载 |
 | `Pod.allowSameSiteExecutionOrigin` | `false`（默认）：拒绝位于应用站点上的执行源；`true` 允许，并给出警告：其中的代码会得到应用的 SameSite cookie（[执行源](/zh-cn/docs/guides/execution-origin/#托管执行源)） |
 | `Pod.defaultExecutionOrigin` | 带 `hostExec.node` 但没有 `executionOrigin` 的 pod 在哪里运行：`DEFAULT_EXECUTION_ORIGIN`，即 `https://webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html`。可设置为你自己的执行源，或 `false` 表示在页面中运行 |
 | `Pod.defaultPreviewRelay` | 没有 `relay` 时 `pod.net.expose` 在哪里显示预览：`DEFAULT_PREVIEW_RELAY`，即 `https://{id}.webpodsandbox.top/v<VERSION>/preview-relay.html`。可设置为你自己的预览源，或 `false` 表示使用应用的源 |
@@ -114,12 +116,13 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `pod.mode` | `"iso"`（跨源隔离）或 `"noiso"` |
 | `pod.ready` | `{ workspace, host, guest }`：启动各阶段的 promise，用于以 `waitFor` 启动的 pod（客户机没能启动时 `guest` 以原因 reject） |
 | `pod.guestState` | `"booting"`、`"ready"`、`"failed"` 或 `"none"`（纯宿主 pod） |
+| `pod.attachGuest()` | 以 `guest: "on-demand"` 启动的 pod：把客户机启动进来，宿主进程继续运行；客户机就绪后 resolve，失败时以原因 reject（之后再调用会重新启动）（0.6.0） |
 | `pod.spawn(command, args?, options?)` | 启动一个进程：`PodProcess` |
 | `pod.exec(command, args?, options?)` | 运行一个进程直到结束：`Promise<ExecResult>` |
 | `pod.fs` | 客户机文件系统：`PodFs` |
 | `pod.net.expose(port, options?)` | 显示客户机端口的 URL，用于 iframe |
 | `pod.net.unexpose(port)` | 撤销该端口的预览：在 `expose` 再次提供它之前，其 URL 返回 503 |
-| `pod.net.on("listen" \| "close", listener)`、`pod.net.listening()` | pod 正在监听的 TCP 端口，`{ port, address, runner, pid, command? }`：新的 `listen` 监听函数会先收到已经打开的端口（[预览](/zh-cn/docs/guides/previews/#监听中的端口)） |
+| `pod.net.on("listen" \| "close", listener)`、`pod.net.listening()` | pod 正在监听的 TCP 端口，`{ port, address, runner, pid, command?, inspector? }`（`inspector: true`：宿主进程的 inspector 端口，0.6.0）：新的 `listen` 监听函数会先收到已经打开的端口（[预览](/zh-cn/docs/guides/previews/#监听中的端口)） |
 | `pod.net.connect(port)` | 到客户机端口的原始 TCP 连接：`{ readable, writable, abort() }`；无程序监听时为 `ECONNREFUSED` |
 | `pod.fetch(input, init?)` | 对 pod 中的服务器调用 `fetch()`（`http://localhost:PORT/...`） |
 | `pod.snapshot(name, meta?)` | 拍摄磁盘快照：`Promise<SnapshotInfo>` |
@@ -128,6 +131,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `pod.hostExec` | `PodHostExec` |
 | `pod.console` | 客户机控制台：`{ readable, writable }` 字节流 |
 | `pod.on("agent-restart", listener)` | 客户机代理程序开始了新会话；返回取消订阅的函数 |
+| `pod.on("guest-state", listener)` | `guestState` 的每次变化（0.6.0） |
 | `pod.on("released", listener)` | 页面从往返缓存中恢复，pod 已被释放；`event.preventDefault()` 会阻止页面重新加载（[浏览器支持与存储](/zh-cn/docs/guides/browser-support/#往返缓存中的页面)） |
 | `pod.backend` | pod 运行所基于的后端（引擎后端，或执行源中的 `RemoteBackend`）；在发现 pod 的存储已被清除的那次启动中，它的 `storage.lost` 为 `{ since, seen }`，`storage.fresh` 表示所有存储是否都是新的（[浏览器支持与存储](/zh-cn/docs/guides/browser-support/#浏览器清除的存储)） |
 | `pod.disposed` | 是否已调用 `dispose()` |
@@ -292,6 +296,7 @@ interface SnapshotInfo { name: string; created: number; volumes: Record<string, 
 | `memoryBudgetMB` | 2048（受限设备为 768） | 声明了内存需求的进程（工具包）可用的宿主内存 |
 | `env`、`uid`、`gid`、`commands`、`execPath` | | 环境变量、身份、作为宿主 node 运行的命令（默认 `node`、`npm`、`npx`）、镜像中 node 的路径 |
 | `workerOptions` | | 宿主 Worker 的启动选项（`clientSpinUs`，默认 50：阻塞等待 9P 回复时，休眠之前自旋的时长） |
+| `defaultTools` | 没有客户机的 pod 中为 `true` | 纯宿主 pod 的默认工具包：启动时注册 coreutils 的命令，首次使用时下载（需要 home 共享）；`false`：不注册（0.6.0） |
 | `onLog(level, text)` | | host-exec 的日志（未设置时，`bootPod` 会传入它自己的 `onLog`） |
 
 `pod.hostExec`：
@@ -302,6 +307,8 @@ interface PodHostExec {
   enabled: boolean; // false：此后启动的进程在客户机中运行
   addTree(tree: HostTree | HostTree[], options?: { roots?: string[] }): Promise<void>; // 在 "/" 上叠加更多只读文件
   on(event: "fallback", listener: (e: { pid: number | null; argv: string[]; reason: string; rerun: boolean }) => void): () => void;
+  // 没有客户机的 pod 被要求运行只有客户机才能运行的东西（0.6.0）
+  on(event: "needsguest", listener: (e: { pid: number | null; argv: string[]; reason: string }) => void): () => void;
 }
 ```
 
@@ -312,6 +319,8 @@ interface PodHostExec {
 | 函数 | |
 |---|---|
 | `detectFeatures()` | `Promise<Features>`：`secureContext`、`crossOriginIsolated`、`sharedArrayBuffer`、`atomicsWaitAsync`、`wasmThreads`、`memory64`、`jspi`、`serviceWorker`、`opfs`、`opfsSyncAccessHandle`、`webLocks`、`compressionStreams` |
+| `isolationStatus()` | 页面是否跨源隔离、在哪种浏览器中、是否位于 iframe 中，以及怎样能让它隔离：`{ isolated, engine, version, embedded, frameIsolation, reason }`（0.6.0；[部署](/zh-cn/docs/guides/deployment/#没有跨源隔离时)） |
+| `openIsolated(url?, target?)` | 在独立窗口中打开 `url`（默认：页面自身），这个顶层页面可以由它的 COOP 和 COEP 隔离；需在点击时调用；被拦截时返回 `false`（0.6.0） |
 | `ensureCrossOriginIsolation({ serviceWorkerUrl, coep? })` | 页面未隔离时注册 `coi-serviceworker.js` 并重新加载一次：`{ isolated: true, via: "headers" \| "service-worker" }` 或 `{ isolated: false, reason }` |
 
 ## 错误：`WebPodError`
@@ -337,7 +346,8 @@ try {
 | `SPAWN_FAILED` | 进程无法启动 |
 | `PROTOCOL` | SDK 与代理程序或 Worker 之间出现意外消息 |
 | `ENGINE_UNAVAILABLE` | 未配置引擎，或引擎或执行源的 frame 没有响应 |
-| `UNSUPPORTED` | 此处不可用（没有隔离、后端不支持、无法传递到执行源的选项） |
+| `UNSUPPORTED` | 此处不可用（后端不支持、无法传递到执行源的选项） |
+| `NOT_ISOLATED` | pod 运行的位置（页面或其执行源的 iframe）没有跨源隔离；消息说明怎样能让它隔离（0.6.0；此前为 `UNSUPPORTED`） |
 | `DISPOSED` | pod 已被释放 |
 | `AGENT_RESTARTED` | 客户机代理程序开始了新会话（[进程](/zh-cn/docs/guides/processes/#代理程序重启)） |
 

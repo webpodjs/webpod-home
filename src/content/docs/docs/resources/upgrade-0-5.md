@@ -2,7 +2,7 @@
 title: Upgrading to 0.5
 description: What an app built on WebPod 0.4.x changes, or should know, when it moves to 0.5.
 sidebar:
-  order: 2
+  order: 3
 ---
 
 This page covers what an app built on 0.4.x needs to change, or should know, when it moves to 0.5.0. The release notes list everything; this page is only the part that asks something of the app.

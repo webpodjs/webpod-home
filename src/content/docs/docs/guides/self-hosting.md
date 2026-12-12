@@ -19,8 +19,8 @@ You may want your own copies: to control availability, to keep everything on you
 ```js
 import { Pod } from "@webpodjs/sdk";
 
-Pod.defaultExecutionOrigin = "https://exec.example-sandbox.net/webpod/v0.5.0/sdk/exec-frame.html";
-Pod.defaultPreviewRelay = "https://{id}.preview.example-usercontent.com/v0.5.0/preview-relay.html";
+Pod.defaultExecutionOrigin = "https://exec.example-sandbox.net/webpod/v0.6.0/sdk/exec-frame.html";
+Pod.defaultPreviewRelay = "https://{id}.preview.example-usercontent.com/v0.6.0/preview-relay.html";
 ```
 
 or pass `executionOrigin` to `Pod.boot` and `relay` to `pod.net.expose` (the Vite plugin's `executionOrigin` and `previewOrigin` options do it for `bootPod` and `preview`). Either should be on **another site** than the app: another registrable domain, not a subdomain of the app's.

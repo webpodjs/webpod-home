@@ -2,7 +2,7 @@
 title: Upgrading to 0.4
 description: What an app built on WebPod 0.3.x changes, or should know, when it moves to 0.4.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 What an app built on 0.3.x changes, or should know, when it moves to 0.4.0. The release notes ([0.4.0](/docs/release-notes/0-4-0/), and the [GitHub release](https://github.com/webpodjs/webpod/releases/tag/v0.4.0)) have everything; this page is the part that asks something of the app. Nothing is required of an app that boots pods with `bootPod` or `Pod.boot` as before and serves one release's files.

@@ -2,7 +2,7 @@
 title: 升级到 0.4
 description: 基于 WebPod 0.3.x 构建的应用迁移到 0.4 时需要修改或了解的内容。
 sidebar:
-  order: 3
+  order: 4
 ---
 
 基于 0.3.x 的应用迁移到 0.4.0 时需要改动或了解的内容。完整内容见发布说明（[0.4.0](/zh-cn/docs/release-notes/0-4-0/) 以及 [GitHub release](https://github.com/webpodjs/webpod/releases/tag/v0.4.0)）；本页只列出需要应用配合的部分。像以前一样用 `bootPod` 或 `Pod.boot` 启动 Pod、并提供同一版本文件的应用无需任何改动。

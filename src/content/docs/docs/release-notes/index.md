@@ -10,7 +10,9 @@ Each release's notes summarize what is new against the previous one and list its
 
 | Version | |
 |---|---|
-| [0.5.0](/docs/release-notes/0-5-0/) | against 0.4.4 (latest); upgrading from 0.4.x: [Upgrading to 0.5](/docs/resources/upgrade-0-5/) |
+| [0.6.0](/docs/release-notes/0-6-0/) | against 0.5.1 (latest); upgrading from 0.5.x: [Upgrading to 0.6](/docs/resources/upgrade-0-6/) |
+| [0.5.1](/docs/release-notes/0-5-1/) | against 0.5.0 |
+| [0.5.0](/docs/release-notes/0-5-0/) | against 0.4.4; upgrading from 0.4.x: [Upgrading to 0.5](/docs/resources/upgrade-0-5/) |
 | [0.4.4](/docs/release-notes/0-4-4/) | against 0.4.3 |
 | [0.4.3](/docs/release-notes/0-4-3/) | against 0.4.2 |
 | [0.4.2](/docs/release-notes/0-4-2/) | against 0.4.1 |

@@ -129,6 +129,13 @@ await Pod.deleteStorage("my-workspace"); // { removed: ["webpod-pods/my-workspac
 
 `pod.dispose({ deleteStorage: true })` 一次完成这两步：先 dispose 该 pod，再在它运行的地方删除它的存储。源中各 pod 共享的分块（镜像缓存、启动快照的分块）会保留；FS Worker 会清理不再被任何 pod 引用的分块。
 
+源中各 pod 共享的内容不属于任何一个 pod，`Pod.deleteStorage` 不会删除它们：镜像和快照的缓存，以及为所有 pod 只保存一份的 wpm 工具包（[工具包](/zh-cn/docs/guides/tools/#文件与-path)“文件与 PATH”）。`Pod.listSharedStorage` 列出这些工具包（`{ name, version, integrity, bytes, lastUsed, inUse }`），传入 `sizes: true` 时还给出缓存的字节数；`Pod.deleteSharedStorage` 删除工具包（`tools: true`，或它们的 integrity），此刻有标签页在用的除外。包被删除的 pod 会在下次运行其命令时重新下载它。两者都像上面一样接受 `executionOrigin`（0.6.0 起）：
+
+```ts
+const shared = await Pod.listSharedStorage({ sizes: true }); // { tools: [{ name: "@webpodjs/tool-cpython", bytes: 22300000, inUse: false, ... }], imageChunks, snapshotChunks }
+await Pod.deleteSharedStorage({ tools: true }); // { removed: ["sha512-..."], inUse: [] }
+```
+
 ## 临时 pod
 
 用 `ephemeral: true` 启动的 pod 不保留任何东西。它的数据盘、工作区和主目录都在内存中，pod 被 dispose 或页面关闭后即消失。它不持有锁，所以即使 id 相同，每个标签页也会得到各自独立的 pod，`Pod.listStorage` 也永远不会列出它。适合用于嵌入和一次性沙箱。镜像和启动快照的下载仍会进入源级共享缓存，因此同一镜像的下一个 pod 启动更快；`ephemeral: { cache: false }` 会把这些也留在内存中，这样完全不会向浏览器存储写入任何内容。`maxBytes` 限制工作区和主目录各自最多能存放的数据量，超出后写入会以 `ENOSPC` 失败：

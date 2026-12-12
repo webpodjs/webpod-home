@@ -129,6 +129,13 @@ await Pod.deleteStorage("my-workspace"); // { removed: ["webpod-pods/my-workspac
 
 `pod.dispose({ deleteStorage: true })` does both in one call: it disposes the pod, then deletes its storage where it ran. Chunks the origin's pods share (the image cache, boot snapshot chunks) stay; the FS Worker sweeps those no pod refers to.
 
+What the origin's pods share is not any pod's, and `Pod.deleteStorage` leaves it: the image and snapshot caches, and wpm's tool packages, kept once for every pod ([Tool packages](/docs/guides/tools/#files-and-path), "Files and PATH"). `Pod.listSharedStorage` lists the tool packages (`{ name, version, integrity, bytes, lastUsed, inUse }`), and with `sizes: true` the caches' bytes; `Pod.deleteSharedStorage` deletes tool packages (`tools: true`, or their integrities), but those a tab uses now. A pod whose package went downloads it again the next time it runs one of its commands. Both take `executionOrigin` as above (from 0.6.0):
+
+```ts
+const shared = await Pod.listSharedStorage({ sizes: true }); // { tools: [{ name: "@webpodjs/tool-cpython", bytes: 22300000, inUse: false, ... }], imageChunks, snapshotChunks }
+await Pod.deleteSharedStorage({ tools: true }); // { removed: ["sha512-..."], inUse: [] }
+```
+
 ## Ephemeral pods
 
 A pod booted with `ephemeral: true` keeps nothing. Its data disk, workspace and home directory are in memory, so they are gone when the pod is disposed or the page closes. It takes no locks, so each tab gets a pod of its own even with the same id, and `Pod.listStorage` never shows it. Use it for embeds and throwaway sandboxes. The image and boot snapshot downloads still go to the origin's shared caches, so the next pod of that image starts faster; `ephemeral: { cache: false }` keeps those in memory too, so nothing is written to the browser's storage at all. `maxBytes` caps what the workspace and the home directory may each hold; past it, writes fail with `ENOSPC`:

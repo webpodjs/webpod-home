@@ -2,7 +2,7 @@
 title: Upgrading to 0.3
 description: What an app built on WebPod 0.2.x changes, or should know, when it moves to 0.3.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 What an app built on 0.2.x changes, or should know, when it moves to 0.3.0. The release notes ([0.3.0](/docs/release-notes/0-3-0/), and the [GitHub release](https://github.com/webpodjs/webpod/releases/tag/v0.3.0)) have everything; this page is the part that asks something of the app.
