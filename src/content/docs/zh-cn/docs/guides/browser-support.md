@@ -15,7 +15,7 @@ sidebar:
 
 所有浏览器都需要：
 
-- **WebAssembly 线程和 `SharedArrayBuffer`**，这要求页面是跨源隔离的（`Cross-Origin-Opener-Policy: same-origin`、`Cross-Origin-Embedder-Policy: require-corp`；见[部署](/zh-cn/docs/guides/deployment/#响应头)）。请使用 `require-corp` 而不是 `credentialless`：Safari 不支持 `credentialless`。
+- **WebAssembly 线程和 `SharedArrayBuffer`**，这要求页面是跨源隔离的（`Cross-Origin-Opener-Policy: same-origin`、`Cross-Origin-Embedder-Policy: require-corp`；见[部署](/zh-cn/docs/guides/deployment/#响应头)）。请使用 `require-corp` 而不是 `credentialless`：Safari 不支持 `credentialless`。没有隔离时，`Pod.boot` 以代码 `NOT_ISOLATED` reject（0.6.0 起），并说明怎样能让页面隔离；嵌入在未隔离的其他站点页面中的应用，可以用 `openIsolated()` 在独立窗口中打开自己（Firefox 和 Safari：[部署](/zh-cn/docs/guides/deployment/#没有跨源隔离时)）。
 - **安全上下文**（HTTPS，开发时可用 `localhost`）。
 - **OPFS** 用于持久化存储（OPFS 不可用时使用 IndexedDB），**service worker** 用于预览。
 
@@ -64,7 +64,7 @@ pod 的数据保存在源的存储中：清除站点数据（或浏览器将其�
 
 ## 浏览器清除的存储
 
-浏览器可能在应用没有要求的情况下清除 pod 的存储。Safari 的跟踪防护会删除跨站执行源的存储，其中的每个 pod，至多每小时一次（见 [部署](/zh-cn/docs/guides/execution-origin/#执行源中的存储) 的“执行源中的存储”），用户也可能清除某个站点的数据。此后 pod 会以空的状态启动，如同新的 pod。为了把这种情况与首次启动区分开，应用页面会在它自己的 localStorage 中记下它启动的每个 pod 的存储所在的位置：执行源，或者页面自己的源。
+浏览器可能在应用没有要求的情况下清除 pod 的存储。Safari 的跟踪防护会删除跨站执行源的存储，其中的每个 pod，至多每小时一次（见 [部署](/zh-cn/docs/guides/execution-origin/#执行源中的存储) 的“执行源中的存储”），用户也可能清除某个站点的数据。此后 pod 会以空的状态启动，如同新的 pod。在 Safari 和 iOS 上，在与应用不同站点的执行源中启动的 pod（默认的 `webpodexec.top` 就是这样）每个页面会就此警告一次；位于应用子域名上的执行源（`Pod.allowSameSiteExecutionOrigin`）中的 pod 则会保留。为了把这种情况与首次启动区分开，应用页面会在它自己的 localStorage 中记下它启动的每个 pod 的存储所在的位置：执行源，或者页面自己的源。
 
 之后的某次启动如果发现 pod 的所有存储都是新的，就会把 `pod.backend.storage.lost` 设为 `{ since, seen }`：这份存储最初被记下的时间，以及上一次启动找到它的时间（自 epoch 起的毫秒数）。它还会通过 `engine.onLog` 记录一条警告，没有 `engine.onLog` 时使用 `console.warn`。请告知用户，而不是只显示一个空项目：
 

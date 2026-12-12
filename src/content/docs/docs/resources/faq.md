@@ -29,9 +29,9 @@ The npm packages, the engine and the images of one release (`vX.Y.Z` of webpodjs
 
 ## Troubleshooting
 
-### `crossOriginIsolated` is false, or `SharedArrayBuffer is not defined`
+### `NOT_ISOLATED`, `crossOriginIsolated` is false, or `SharedArrayBuffer is not defined`
 
-The page is not served with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, or one of its subresources breaks isolation. Every subresource must be same-origin, CORS, or carry `Cross-Origin-Resource-Policy: cross-origin`, and Workers' scripts need the same two headers. See [Deploying](/docs/guides/deployment/#headers); for hosts without custom headers use `ensureCrossOriginIsolation` ([Booting](/docs/guides/booting/#cross-origin-isolation)).
+The page is not served with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, or one of its subresources breaks isolation. Every subresource must be same-origin, CORS, or carry `Cross-Origin-Resource-Policy: cross-origin`, and Workers' scripts need the same two headers. See [Deploying](/docs/guides/deployment/#headers); for hosts without custom headers use `ensureCrossOriginIsolation` ([Booting](/docs/guides/booting/#cross-origin-isolation)). From 0.6.0 `Pod.boot` rejects with `NOT_ISOLATED` at once, and its message says what would isolate the page in this browser. In Firefox and Safari an app in a frame of another site's page that is not isolated cannot be isolated by anything it sends: offer `openIsolated()`, a window of its own ([Deploying](/docs/guides/deployment/#without-cross-origin-isolation)).
 
 ### `ENGINE_UNAVAILABLE`
 

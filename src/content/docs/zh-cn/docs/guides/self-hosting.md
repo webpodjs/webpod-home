@@ -19,8 +19,8 @@ sidebar:
 ```js
 import { Pod } from "@webpodjs/sdk";
 
-Pod.defaultExecutionOrigin = "https://exec.example-sandbox.net/webpod/v0.5.0/sdk/exec-frame.html";
-Pod.defaultPreviewRelay = "https://{id}.preview.example-usercontent.com/v0.5.0/preview-relay.html";
+Pod.defaultExecutionOrigin = "https://exec.example-sandbox.net/webpod/v0.6.0/sdk/exec-frame.html";
+Pod.defaultPreviewRelay = "https://{id}.preview.example-usercontent.com/v0.6.0/preview-relay.html";
 ```
 
 或者把 `executionOrigin` 传给 `Pod.boot`、把 `relay` 传给 `pod.net.expose`（Vite 插件的 `executionOrigin` 和 `previewOrigin` 选项会为 `bootPod` 和 `preview` 完成这一步）。两者都应位于与应用**不同的站点**上：另一个可注册域名，而不是应用域名的子域名。

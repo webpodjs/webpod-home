@@ -36,7 +36,7 @@ const en = {
   theme: { toLight: "Switch to light theme", toDark: "Switch to dark theme" },
   menu: "Menu",
   hero: {
-    badge: "Open source · Apache-2.0",
+    badge: "WebPod 0.6 · Open source · Apache-2.0",
     title: ["Linux containers,", "right in your browser"],
     lead:
       "WebPod boots unmodified x86-64 Linux container images in the browser, with real processes, a TCP/IP stack, persistent storage and live previews. Your server only serves static files.",
@@ -65,12 +65,12 @@ const en = {
       {
         icon: "bolt",
         title: "Fast Node.js on the host",
-        text: "hostExec runs node, npm, pnpm and yarn on the browser's own JavaScript engine, sharing the pod's files, network and ports. npm install takes seconds, not minutes.",
+        text: "hostExec runs node, npm, pnpm and yarn on the browser's own JavaScript engine, sharing the pod's files, network and ports: npm install takes seconds, not minutes, and a debugger stops in them where they run. A host-only pod skips Linux altogether, with a terminal and a shell of its own, and attaches it when a command needs it.",
       },
       {
         icon: "terminal",
         title: "WebAssembly CLI tools",
-        text: "wpm installs git, ripgrep, jq, sqlite3, Python (Pyodide), PostgreSQL, Valkey, PHP, DuckDB and pandoc as npm packages and puts them on PATH.",
+        text: "wpm installs git, ripgrep, jq, sqlite3, Python (CPython and Pyodide), PostgreSQL, Valkey, PHP, DuckDB and pandoc as npm packages, kept once for every pod of the origin, and puts them on PATH.",
       },
       {
         icon: "disk",
@@ -112,7 +112,7 @@ const en = {
       { title: "Engine", text: "QEMU-Wasm x86-64 emulation (GPL-2.0, distributed separately)" },
       { title: "FS Worker", text: "OPFS / IndexedDB, lazy EROFS images, 9P /workspace, snapshots" },
       { title: "Net Worker", text: "smoltcp TCP/IP, DNS, TLS interception, fetch & WebSocket egress" },
-      { title: "Host processes", text: "node, npm, pnpm, yarn and WASI tools on the browser's engine" },
+      { title: "Host processes", text: "node, npm, pnpm, yarn and WASI tools on the browser's engine, with terminals, a shell and an inspector" },
     ],
     guest: { title: "Guest Linux", text: "Your container image + webpod-agent (Rust), over a framed control protocol" },
     edge: { title: "Optional edge", text: "CORS proxy · L4 relay (Cloudflare Workers) · preview origins" },
@@ -126,7 +126,7 @@ const en = {
       { name: "Firefox", sub: "Desktop", status: "Full support", text: "OPFS, JSPI from Firefox 153, workspace packs by default." },
       { name: "Safari", sub: "macOS · iOS", status: "Supported", text: "Emulation runs slower on WebKit: use host execution (node-fast) for Node.js." },
     ],
-    note: "Requires cross-origin isolation (COOP / COEP) for SharedArrayBuffer.",
+    note: "Requires cross-origin isolation for SharedArrayBuffer: COOP / COEP, or in Chromium the execution origin's own Document-Isolation-Policy.",
   },
   eco: {
     eyebrow: "Ecosystem",
@@ -173,7 +173,7 @@ const zh: Strings = {
   theme: { toLight: "切换到亮色主题", toDark: "切换到暗色主题" },
   menu: "菜单",
   hero: {
-    badge: "开源 · Apache-2.0",
+    badge: "WebPod 0.6 · 开源 · Apache-2.0",
     title: ["Linux 容器，", "就在浏览器标签页里"],
     lead:
       "WebPod 在浏览器中启动未经修改的 x86-64 Linux 容器镜像，提供真实的进程、TCP/IP 协议栈、持久化存储和实时预览。服务器只需提供静态文件。",
@@ -202,12 +202,12 @@ const zh: Strings = {
       {
         icon: "bolt",
         title: "主机上的快速 Node.js",
-        text: "hostExec 在浏览器自身的 JavaScript 引擎上运行 node、npm、pnpm 和 yarn，并与 pod 共享文件、网络和端口。npm install 只需数秒，而非数分钟。",
+        text: "hostExec 在浏览器自身的 JavaScript 引擎上运行 node、npm、pnpm 和 yarn，并与 pod 共享文件、网络和端口：npm install 只需数秒而非数分钟，调试器也在它们运行的地方停下。纯宿主 pod 完全不需要 Linux，自带终端和 shell，等有命令需要时再挂上 Linux。",
       },
       {
         icon: "terminal",
         title: "WebAssembly 命令行工具",
-        text: "wpm 以 npm 包的形式安装 git、ripgrep、jq、sqlite3、Python（Pyodide）、PostgreSQL、Valkey、PHP、DuckDB 和 pandoc，并将它们加入 PATH。",
+        text: "wpm 以 npm 包的形式安装 git、ripgrep、jq、sqlite3、Python（CPython 与 Pyodide）、PostgreSQL、Valkey、PHP、DuckDB 和 pandoc，在同一个源中为所有 pod 只保存一份，并将它们加入 PATH。",
       },
       {
         icon: "disk",
@@ -248,7 +248,7 @@ const zh: Strings = {
       { title: "引擎", text: "QEMU-Wasm x86-64 仿真（GPL-2.0，单独分发）" },
       { title: "FS Worker", text: "OPFS / IndexedDB、懒加载 EROFS 镜像、9P /workspace、快照" },
       { title: "Net Worker", text: "smoltcp TCP/IP、DNS、TLS 拦截、fetch 与 WebSocket 出站" },
-      { title: "主机进程", text: "在浏览器引擎上运行的 node、npm、pnpm、yarn 与 WASI 工具" },
+      { title: "主机进程", text: "在浏览器引擎上运行的 node、npm、pnpm、yarn 与 WASI 工具，带终端、shell 和 inspector" },
     ],
     guest: { title: "客户机 Linux", text: "你的容器镜像 + webpod-agent（Rust），通过分帧控制协议通信" },
     edge: { title: "可选的边缘服务", text: "CORS 代理 · L4 中继（Cloudflare Workers）· 预览源" },
@@ -262,7 +262,7 @@ const zh: Strings = {
       { name: "Firefox", sub: "桌面版", status: "完整支持", text: "OPFS；JSPI 自 Firefox 153 起；默认启用 workspace packs。" },
       { name: "Safari", sub: "macOS · iOS", status: "支持", text: "WebKit 上仿真较慢：Node.js 负载请使用主机执行（node-fast）。" },
     ],
-    note: "需要跨源隔离（COOP / COEP）以使用 SharedArrayBuffer。",
+    note: "需要跨源隔离以使用 SharedArrayBuffer：COOP / COEP，或在 Chromium 中由执行源自己的 Document-Isolation-Policy 隔离。",
   },
   eco: {
     eyebrow: "生态",

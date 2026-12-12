@@ -37,7 +37,7 @@ Boots a pod and resolves once its guest agent answers (and the shared workspace 
 | `cpus` | `number` | 1 | vCPUs; more than 1 requires cross-origin isolation |
 | `persist` | `string` | | the persistent volume's name; also keys the pod CA (stable fingerprint) |
 | `image` | `string` | `"webpod/base"` | image name recorded in `pod.config` |
-| `isolation` | `"auto" \| "require"` | `"auto"` | `"require"` fails with `UNSUPPORTED` without cross-origin isolation |
+| `isolation` | `"auto" \| "require"` | `"auto"` | `"require"` fails with `NOT_ISOLATED` without cross-origin isolation (`UNSUPPORTED` before 0.6.0) |
 | `network` | `NetworkOptions` | | guest networking; needs `engine.net` |
 | `hostExec` | `HostExecOptions` | off | host processes (experimental) |
 | `executionOrigin` | `string \| false` | none; `Pod.defaultExecutionOrigin` with `hostExec.node` | URL of `exec-frame.html` on another site: the pod runs in a hidden iframe there. `false`: in this page |
@@ -45,7 +45,7 @@ Boots a pod and resolves once its guest agent answers (and the shared workspace 
 | `outputBuffer` | `number` | 1 MiB | default `SpawnOptions.outputBuffer` of the pod's processes |
 | `waitFor` | `"workspace" \| "host" \| "guest"` | `"guest"` | when `Pod.boot` resolves: once the FS Worker serves the workspace, once host processes are ready, or once the guest is up ([Booting](/docs/guides/booting/#before-the-guest-is-up)) |
 | `ephemeral` | `boolean \| { maxBytes?, cache? }` | | keep nothing of the pod in the origin's storage ([Files and snapshots](/docs/guides/files/#ephemeral-pods)); needs `engine.fs` as data or with `ephemeral` in its init; not with `persist` |
-| `guest` | `boolean` | `true` | `false`: a host-only pod, without an engine or a guest: host processes on the workspace and the host shares (needs `hostExec.node` and `engine.fs` without an image) |
+| `guest` | `boolean \| "on-demand"` | `true` | `false`: a host-only pod, without an engine or a guest: host processes on the workspace and the host shares (needs `hostExec.node` and `engine.fs` without an image). `"on-demand"` (0.6.0): a host-only pod that takes a full pod's options, until `pod.attachGuest()` boots its guest into it |
 | `backend` | `PodBackend \| (config) => PodBackend` | | a custom backend instead of the engine |
 
 ### `EngineOptions`
@@ -99,6 +99,8 @@ The full list is in [`packages/fs-worker/README.md`](https://github.com/webpodjs
 |---|---|
 | `Pod.listStorage(options?)` | the pods that have storage in this origin: `Promise<{ id, inUse, bytes? }[]>`. `executionOrigin`: those of a pod's execution origin (as its `Pod.boot`'s); `sizes: true` adds `bytes` |
 | `Pod.deleteStorage(id, options?)` | deletes a pod's data disk, snapshots, workspace, home share, pod CA and IndexedDB stores: `Promise<{ removed: string[] }>`; `EBUSY` while it is in use unless `wait: true` (`signal` gives up); `executionOrigin`, `caKey` ([Files and snapshots](/docs/guides/files/#listing-and-deleting-pods)) |
+| `Pod.listSharedStorage(options?)` | what the origin's pods share, which `listStorage` does not count (0.6.0): `Promise<{ tools, imageChunks?, snapshotChunks? }>`, `tools` the tool packages kept once for every pod (`{ name, version, integrity, bytes, lastUsed, inUse }`); `sizes: true` adds the image and snapshot caches' bytes; `executionOrigin` as above |
+| `Pod.deleteSharedStorage({ tools, executionOrigin? })` | deletes tool packages (`tools: true`, or their integrities), but those in use: `Promise<{ removed, inUse }>`; a pod whose package went downloads it again at its next use |
 | `Pod.allowSameSiteExecutionOrigin` | `false` (default): an execution origin on the app's site is refused; `true` allows one, with a warning: its code gets the app's SameSite cookies ([Execution origin](/docs/guides/execution-origin/#hosting-it)) |
 | `Pod.defaultExecutionOrigin` | where pods with `hostExec.node` and no `executionOrigin` run: `DEFAULT_EXECUTION_ORIGIN`, `https://webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html`. Set it to your own, or `false` for the page |
 | `Pod.defaultPreviewRelay` | where `pod.net.expose` shows previews without a `relay`: `DEFAULT_PREVIEW_RELAY`, `https://{id}.webpodsandbox.top/v<VERSION>/preview-relay.html`. Set it to your own, or `false` for the app's origin |
@@ -114,12 +116,13 @@ Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's o
 | `pod.mode` | `"iso"` (cross-origin isolated) or `"noiso"` |
 | `pod.ready` | `{ workspace, host, guest }`: promises of the boot's stages, for a pod booted with `waitFor` (`guest` rejects with why the guest did not come up) |
 | `pod.guestState` | `"booting"`, `"ready"`, `"failed"` or `"none"` (a host-only pod) |
+| `pod.attachGuest()` | a pod booted with `guest: "on-demand"`: boots its guest into it, its host processes running on; resolves once it is up, rejects with why it did not (a later call boots it again) (0.6.0) |
 | `pod.spawn(command, args?, options?)` | starts a process: `PodProcess` |
 | `pod.exec(command, args?, options?)` | runs a process to completion: `Promise<ExecResult>` |
 | `pod.fs` | the guest file system: `PodFs` |
 | `pod.net.expose(port, options?)` | a URL showing a guest port, for an iframe |
 | `pod.net.unexpose(port)` | withdraws that port's preview: its URL answers 503 until `expose` serves it again |
-| `pod.net.on("listen" \| "close", listener)`, `pod.net.listening()` | the pod's listening TCP ports, `{ port, address, runner, pid, command? }`: a new `listen` listener first gets the open ones ([Previews](/docs/guides/previews/#listening-ports)) |
+| `pod.net.on("listen" \| "close", listener)`, `pod.net.listening()` | the pod's listening TCP ports, `{ port, address, runner, pid, command?, inspector? }` (`inspector: true`: a host process's inspector port, 0.6.0): a new `listen` listener first gets the open ones ([Previews](/docs/guides/previews/#listening-ports)) |
 | `pod.net.connect(port)` | a raw TCP connection to a guest port: `{ readable, writable, abort() }`; `ECONNREFUSED` if nothing listens |
 | `pod.fetch(input, init?)` | `fetch()` against a server in the pod (`http://localhost:PORT/...`) |
 | `pod.snapshot(name, meta?)` | takes a disk snapshot: `Promise<SnapshotInfo>` |
@@ -128,6 +131,7 @@ Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's o
 | `pod.hostExec` | `PodHostExec` |
 | `pod.console` | the guest console: `{ readable, writable }` byte streams |
 | `pod.on("agent-restart", listener)` | the guest agent started a new session; returns an unsubscribe function |
+| `pod.on("guest-state", listener)` | each change of `guestState` (0.6.0) |
 | `pod.on("released", listener)` | the page came back from the back/forward cache and the pod was disposed; `event.preventDefault()` keeps the page from reloading ([Browser support and storage](/docs/guides/browser-support/#pages-in-the-backforward-cache)) |
 | `pod.backend` | the backend the pod runs on (an engine backend, or a `RemoteBackend` in an execution origin); its `storage.lost` is `{ since, seen }` at the boot that found the pod's storage cleared, `storage.fresh` whether every store was new ([Browser support and storage](/docs/guides/browser-support/#storage-the-browser-cleared)) |
 | `pod.disposed` | whether `dispose()` was called |
@@ -292,6 +296,7 @@ Restore a snapshot by booting with `fsWorker(url, { ...init, restore: name })` (
 | `memoryBudgetMB` | 2048 (768 on constrained devices) | host memory for processes that declare theirs (tool packages) |
 | `env`, `uid`, `gid`, `commands`, `execPath` | | environment, identity, the commands run as host node (default `node`, `npm`, `npx`), node's path in the image |
 | `workerOptions` | | the host Workers' boot options (`clientSpinUs`, default 50: how long a blocking 9P wait spins before it sleeps) |
+| `defaultTools` | `true` in a pod without a guest | a host-only pod's default tool packages: coreutils' commands registered at boot, downloaded on first use (needs the home share); `false`: none (0.6.0) |
 | `onLog(level, text)` | | host-exec logs (`bootPod` passes its own `onLog` when this is unset) |
 
 `pod.hostExec`:
@@ -302,6 +307,8 @@ interface PodHostExec {
   enabled: boolean; // false: processes started from now on run in the guest
   addTree(tree: HostTree | HostTree[], options?: { roots?: string[] }): Promise<void>; // more read-only files at "/", over the others
   on(event: "fallback", listener: (e: { pid: number | null; argv: string[]; reason: string; rerun: boolean }) => void): () => void;
+  // a pod without a guest was asked for what only a guest runs (0.6.0)
+  on(event: "needsguest", listener: (e: { pid: number | null; argv: string[]; reason: string }) => void): () => void;
 }
 ```
 
@@ -312,6 +319,8 @@ See [Host processes](/docs/guides/host-exec/).
 | Function | |
 |---|---|
 | `detectFeatures()` | `Promise<Features>`: `secureContext`, `crossOriginIsolated`, `sharedArrayBuffer`, `atomicsWaitAsync`, `wasmThreads`, `memory64`, `jspi`, `serviceWorker`, `opfs`, `opfsSyncAccessHandle`, `webLocks`, `compressionStreams` |
+| `isolationStatus()` | whether this page is cross-origin isolated, in which browser, whether it is in a frame, and what would isolate it: `{ isolated, engine, version, embedded, frameIsolation, reason }` (0.6.0; [Deploying](/docs/guides/deployment/#without-cross-origin-isolation)) |
+| `openIsolated(url?, target?)` | opens `url` (default: the page) in a window of its own, a top-level page its COOP and COEP can isolate; call it from a click; `false` when blocked (0.6.0) |
 | `ensureCrossOriginIsolation({ serviceWorkerUrl, coep? })` | registers `coi-serviceworker.js` and reloads once when the page is not isolated: `{ isolated: true, via: "headers" \| "service-worker" }` or `{ isolated: false, reason }` |
 
 ## Errors: `WebPodError`
@@ -337,7 +346,8 @@ try {
 | `SPAWN_FAILED` | the process could not be started |
 | `PROTOCOL` | an unexpected message between the SDK and the agent or a Worker |
 | `ENGINE_UNAVAILABLE` | no engine configured, or the engine or the execution origin's frame does not answer |
-| `UNSUPPORTED` | not available here (no isolation, no backend support, an option that cannot cross to an execution origin) |
+| `UNSUPPORTED` | not available here (no backend support, an option that cannot cross to an execution origin) |
+| `NOT_ISOLATED` | no cross-origin isolation where the pod would run, the page or its execution origin's frame; the message says what would isolate it (0.6.0; `UNSUPPORTED` before) |
 | `DISPOSED` | the pod has been disposed |
 | `AGENT_RESTARTED` | the guest agent started a new session ([Processes](/docs/guides/processes/#agent-restarts)) |
 

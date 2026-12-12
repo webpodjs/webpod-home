@@ -15,7 +15,7 @@ sidebar:
 
 Every browser needs:
 
-- **WebAssembly threads and `SharedArrayBuffer`**, which require a cross-origin isolated page (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`; [Deploying](/docs/guides/deployment/#headers)). Use `require-corp`, not `credentialless`: Safari has no `credentialless`.
+- **WebAssembly threads and `SharedArrayBuffer`**, which require a cross-origin isolated page (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`; [Deploying](/docs/guides/deployment/#headers)). Use `require-corp`, not `credentialless`: Safari has no `credentialless`. Without isolation `Pod.boot` rejects with code `NOT_ISOLATED` (from 0.6.0), saying what would isolate the page; an app embedded in another site's page that is not isolated can open itself in a window of its own with `openIsolated()` (Firefox and Safari: [Deploying](/docs/guides/deployment/#without-cross-origin-isolation)).
 - **A secure context** (HTTPS, or `localhost` in development).
 - **OPFS** for persistent storage (IndexedDB where OPFS does not work), and **service workers** for previews.
 
@@ -64,7 +64,7 @@ A pod's data lives in the origin's storage: clearing the site's data (or the bro
 
 ## Storage the browser cleared
 
-A browser may clear a pod's storage without the app asking. Safari's tracking prevention deletes a cross-site execution origin's storage, every pod in it, at most once an hour (see [Deploying](/docs/guides/execution-origin/#storage-in-an-execution-origin), "Storage in an execution origin"), and a user may clear a site's data. The pod then boots empty, as a new one. To tell that apart from a first boot, the app's page notes in its own localStorage where each pod it boots has storage: the execution origin, or the page's own origin.
+A browser may clear a pod's storage without the app asking. Safari's tracking prevention deletes a cross-site execution origin's storage, every pod in it, at most once an hour (see [Deploying](/docs/guides/execution-origin/#storage-in-an-execution-origin), "Storage in an execution origin"), and a user may clear a site's data. The pod then boots empty, as a new one. In Safari and on iOS, a pod booted in an execution origin of another site than the app's (the default, `webpodexec.top`, is one) warns of it once per page; one on a subdomain of the app's (`Pod.allowSameSiteExecutionOrigin`) is kept. To tell that apart from a first boot, the app's page notes in its own localStorage where each pod it boots has storage: the execution origin, or the page's own origin.
 
 A later boot that finds every store of the pod new sets `pod.backend.storage.lost` to `{ since, seen }`: when that storage was first seen, and when a boot last found it (ms since the epoch). It also logs a warning through `engine.onLog`, or `console.warn` without one. Tell the user, rather than showing an empty project:
 

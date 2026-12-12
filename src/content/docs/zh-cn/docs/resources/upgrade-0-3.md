@@ -2,7 +2,7 @@
 title: 升级到 0.3
 description: 基于 WebPod 0.2.x 构建的应用迁移到 0.3 时需要修改或了解的内容。
 sidebar:
-  order: 4
+  order: 5
 ---
 
 基于 0.2.x 构建的应用在迁移到 0.3.0 时需要修改或需要了解的内容。发布说明（[0.3.0](/zh-cn/docs/release-notes/0-3-0/)，以及 [GitHub release](https://github.com/webpodjs/webpod/releases/tag/v0.3.0)）包含全部内容；本页只列出需要应用做出改动的部分。
