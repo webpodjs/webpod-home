@@ -30,6 +30,19 @@ pod.net.unexpose(5173);
 
 `pod.fetch("https://localhost:PORT/...")` 发送同样的请求，和页面的所有连接一样是明文：宿主进程的 TLS 服务器可以接收它，客户机中的 TLS 服务器则不行。
 
+### WebSocket 与 Cookie
+
+连接 pod 中服务器的 WebSocket：`pod.net.webSocket(url, protocols?, { headers }?)`，接口与浏览器的 WebSocket 相同（页面自己的 `WebSocket` 连不到 pod 的回环地址）：
+
+```ts
+const ws = pod.net.webSocket("ws://localhost:8000/socket");
+ws.binaryType = "arraybuffer";
+ws.onmessage = (e) => console.log(e.data);
+ws.onopen = () => ws.send("hello");
+```
+
+`pod.fetch` 与 `pod.net.webSocket` 共用 pod 的 Cookie 存储 `pod.net.cookies`：pod 中服务器设置的 Cookie（`Set-Cookie`）会像浏览器那样发回给它（按主机和端口、路径、过期时间；`Secure` 的只发往 `https://localhost`），在 `Pod` 对象存在期间一直保留。浏览器的 `fetch()` 做不到这一点：`Cookie` 和 `Set-Cookie` 不允许页面设置或读取，所以 `Response` 上也没有。用 Cookie 登录客户端的服务器（登录地址返回一个 Cookie）通过 pod 也能像在浏览器标签页中一样工作。`pod.fetch` 不跟随重定向：3xx 就是它的结果。
+
 ### 监听中的端口
 
 要列出 pod 中进程正在监听的端口，并在端口打开或关闭时得到通知（例如 IDE 的端口转发），可以使用 `pod.net.listening()` 和 `pod.net.on("listen" | "close")`：

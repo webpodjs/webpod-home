@@ -12,8 +12,8 @@ The built-in images are defined, built and released by [webpodjs/webpod-images](
 | Name | Source | Contents |
 |---|---|---|
 | `base` | `alpine:3.24` | busybox, apk, musl (the Alpine of `node` and `python`) |
-| `node` | `node:22-alpine` | Node.js 22 LTS, npm, npx, yarn 1, `pnpm`/`pnpx` through corepack (downloaded on first use), `wpm` |
-| `node-fast` | `node:22-alpine` | `node` with host mode (experimental): `node` runs in the page when the pod has `hostExec` ([Host processes](/docs/guides/host-exec/)) |
+| `node` | `node:24-alpine3.24` | Node.js 24 LTS, npm, npx, yarn 1, `pnpm`/`pnpx` through corepack (downloaded on first use), bash, git, ripgrep, `wpm` |
+| `node-fast` | `node:24-alpine3.24` | `node` with host mode (experimental): `node` runs in the page when the pod has `hostExec` ([Host processes](/docs/guides/host-exec/)) |
 | `python` | `python:3.12-alpine` | Python 3.12, pip, venv |
 
 Each image pins its OCI source by digest. In `node`, `node` is a wrapper that starts Node.js with V8's tiers tuned for an emulated CPU (`--no-maglev --no-sparkplug` and higher TurboFan thresholds), so that the guest's JIT translates far less code (`vite` HMR 6.8 → 1.6 s). `WEBPOD_NODE_FLAGS` replaces the flags; set and empty, it turns them off:

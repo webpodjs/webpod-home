@@ -12,8 +12,8 @@ sidebar:
 | 名称 | 来源 | 内容 |
 |---|---|---|
 | `base` | `alpine:3.24` | busybox、apk、musl（`node` 和 `python` 所基于的 Alpine） |
-| `node` | `node:22-alpine` | Node.js 22 LTS、npm、npx、yarn 1、通过 corepack 提供的 `pnpm`/`pnpx`（首次使用时下载）、`wpm` |
-| `node-fast` | `node:22-alpine` | 带宿主模式（实验性）的 `node`：pod 启用 `hostExec` 时，`node` 在页面中运行（[宿主进程](/zh-cn/docs/guides/host-exec/)） |
+| `node` | `node:24-alpine3.24` | Node.js 24 LTS、npm、npx、yarn 1、通过 corepack 提供的 `pnpm`/`pnpx`（首次使用时下载）、bash、git、ripgrep、`wpm` |
+| `node-fast` | `node:24-alpine3.24` | 带宿主模式（实验性）的 `node`：pod 启用 `hostExec` 时，`node` 在页面中运行（[宿主进程](/zh-cn/docs/guides/host-exec/)） |
 | `python` | `python:3.12-alpine` | Python 3.12、pip、venv |
 
 每个镜像都按 digest 固定其 OCI 来源。在 `node` 中，`node` 是一个包装器，它以针对仿真 CPU 调整过的 V8 分层编译参数启动 Node.js（`--no-maglev --no-sparkplug` 以及更高的 TurboFan 阈值），使客户机的 JIT 需要翻译的代码少得多（`vite` HMR 从 6.8 秒降到 1.6 秒）。`WEBPOD_NODE_FLAGS` 可替换这些参数；设置为空则关闭它们：

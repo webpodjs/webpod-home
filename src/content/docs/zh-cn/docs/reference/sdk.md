@@ -103,6 +103,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `Pod.deleteSharedStorage({ tools, executionOrigin? })` | 删除工具包（`tools: true`，或它们的 integrity），正在使用的除外：`Promise<{ removed, inUse }>`；工具包被删除的 pod 下次使用时会重新下载 |
 | `Pod.allowSameSiteExecutionOrigin` | `false`（默认）：拒绝位于应用站点上的执行源；`true` 允许，并给出警告：其中的代码会得到应用的 SameSite cookie（[执行源](/zh-cn/docs/guides/execution-origin/#托管执行源)） |
 | `Pod.defaultExecutionOrigin` | 带 `hostExec.node` 但没有 `executionOrigin` 的 pod 在哪里运行：`DEFAULT_EXECUTION_ORIGIN`，即 `https://webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html`。可设置为你自己的执行源，或 `false` 表示在页面中运行 |
+| `Pod.attach(port, options?)` | 在本页面驱动另一个页面在 `port` 上共享的 pod（它 `pod.share()` 的 port，经 `window.postMessage` 交来）（0.8.0）：`Promise<Pod>`，可做的事由 share 的 `allow` 决定（其余为 `EACCES`）；本页面不启动任何东西，不持有 pod 的存储，也不需要跨源隔离。`timeoutMs`（默认 10 秒）为等待应答的时间；它的 `dispose()` 只是断开（[启动 pod](/zh-cn/docs/guides/booting/#把-pod-共享给另一个页面)） |
 | `Pod.defaultPreviewRelay` | 没有 `relay` 时 `pod.net.expose` 在哪里显示预览：`DEFAULT_PREVIEW_RELAY`，即 `https://{id}.webpodsandbox.top/v<VERSION>/preview-relay.html`。可设置为你自己的预览源，或 `false` 表示使用应用的源 |
 
 未发布的 SDK 构建（`VERSION` 为 `0.0.0`）默认在应用的源上显示预览。
@@ -124,7 +125,9 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `pod.net.unexpose(port)` | 撤销该端口的预览：在 `expose` 再次提供它之前，其 URL 返回 503 |
 | `pod.net.on("listen" \| "close", listener)`、`pod.net.listening()` | pod 正在监听的 TCP 端口，`{ port, address, runner, pid, command?, inspector? }`（`inspector: true`：宿主进程的 inspector 端口，0.6.0）：新的 `listen` 监听函数会先收到已经打开的端口（[预览](/zh-cn/docs/guides/previews/#监听中的端口)） |
 | `pod.net.connect(port)` | 到客户机端口的原始 TCP 连接：`{ readable, writable, abort() }`；无程序监听时为 `ECONNREFUSED` |
-| `pod.fetch(input, init?)` | 对 pod 中的服务器调用 `fetch()`（`http://localhost:PORT/...`） |
+| `pod.fetch(input, init?)` | 对 pod 中的服务器调用 `fetch()`（`http://localhost:PORT/...`），带上 pod 的 Cookie（0.7.0）；不跟随重定向 |
+| `pod.net.webSocket(url, protocols?, options?)` | 连接 pod 中服务器的 WebSocket（`ws://localhost:PORT/path`），接口与浏览器的 `WebSocket` 相同，并带上 pod 的 Cookie；`options.headers`：握手的额外请求头（0.7.0；[预览](/zh-cn/docs/guides/previews/#websocket-与-cookie)） |
+| `pod.net.cookies` | pod 的 Cookie 存储：pod 中服务器在 `pod.fetch` 和 `pod.net.webSocket` 的应答中设置的 Cookie，像浏览器那样发回（按主机和端口、路径、过期时间），在 `Pod` 对象存在期间保留；`clear(url?)` 清除它们（0.7.0） |
 | `pod.snapshot(name, meta?)` | 拍摄磁盘快照：`Promise<SnapshotInfo>` |
 | `pod.snapshots` | `PodSnapshots` |
 | `pod.tools` | `PodTools`（wpm） |
@@ -134,6 +137,8 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `pod.on("guest-state", listener)` | `guestState` 的每次变化（0.6.0） |
 | `pod.on("released", listener)` | 页面从往返缓存中恢复，pod 已被释放；`event.preventDefault()` 会阻止页面重新加载（[浏览器支持与存储](/zh-cn/docs/guides/browser-support/#往返缓存中的页面)） |
 | `pod.backend` | pod 运行所基于的后端（引擎后端，或执行源中的 `RemoteBackend`）；在发现 pod 的存储已被清除的那次启动中，它的 `storage.lost` 为 `{ since, seen }`，`storage.fresh` 表示所有存储是否都是新的（[浏览器支持与存储](/zh-cn/docs/guides/browser-support/#浏览器清除的存储)） |
+| `pod.share({ allow, onDetach? })` | 把 pod 共享给另一个页面（0.8.0）：`PodShare`，其 `port` 交给那个页面用于 `Pod.attach`。`allow`：`fs`（`true` 或 `"read"`）、`spawn`、`net`、`console`、`hostExec`、`attachGuest`、`snapshots`，在 pod 运行的地方检查。一个 share 只给一个页面；那个页面离开时，它启动的进程收到 `SIGHUP`（`onDetach`：`"hangup"`、`"kill"` 或 `"keep"`）。`share.revoke()`、`share.state`、`share.on("attach" \| "detach")`。0.8.0 之前的执行源：`UNSUPPORTED` |
+| `pod.attached` | 是否是另一个页面的 pod（`Pod.attach`） |
 | `pod.disposed` | 是否已调用 `dispose()` |
 | `pod.dispose(options?)` | 停止 pod；存储写回后 resolve。之后的调用以 `DISPOSED` 失败。`{ deleteStorage: true }`：随后在 pod 运行的地方删除它的存储 |
 
@@ -149,6 +154,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `user` | `uid[:gid]` 或 `name[:group]`；默认为镜像的用户 |
 | `stdin` | `ReadableStream<Uint8Array> \| Uint8Array \| string`，写入后关闭；不提供时 `process.stdin` 可写 |
 | `outputBuffer` | 没有程序读取时每个输出流保留的字节数（默认 1 MiB；`Infinity` 表示不丢弃） |
+| `ipc` | `true`：给进程一个 IPC 通道，与 node 的 `fork()` 给子进程的一样（`process.send`、`process.on("message")`），应用一端是 `PodProcess.ipc`；消息为 JSON。只有宿主 node 进程有：会在别处运行的 spawn 以 `UNSUPPORTED` 失败（0.7.0） |
 
 ### `ExecOptions`
 
@@ -170,11 +176,20 @@ interface PodProcess {
   readonly exit: Promise<ExitStatus>;          // 进程无法启动时 reject
   readonly dropped: { stdout: number; stderr: number };
   readonly runner?: "guest" | "host";
+  readonly ipc?: ProcessIpc;                   // 以 ipc: true 启动时
   kill(signal?: Signal): Promise<void>;        // 默认 SIGTERM
   resize(size: { cols: number; rows: number }): Promise<void>;
 }
 
-interface ExitStatus { code: number | null; signal: Signal | null; dropped?: { stdout: number; stderr: number } }
+interface ProcessIpc {                         // 与 node 的 ChildProcess 相同：send()、on("message" | "disconnect")
+  send(message: unknown): void;
+  disconnect(): void;
+  readonly connected: boolean;
+  on(event: "message", listener: (message: unknown) => void): () => void;
+  on(event: "disconnect", listener: () => void): () => void;
+}
+
+interface ExitStatus {interface ExitStatus { code: number | null; signal: Signal | null; dropped?: { stdout: number; stderr: number } }
 interface ExecResult extends ExitStatus { stdout: string; stderr: string }
 
 type Signal = "SIGHUP" | "SIGINT" | "SIGQUIT" | "SIGKILL" | "SIGUSR1" | "SIGUSR2" | "SIGTERM"
