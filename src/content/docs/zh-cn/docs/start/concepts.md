@@ -36,7 +36,7 @@ pod 是一台在浏览器中仿真的 x86-64 Linux 机器。本页介绍它的�
 
 ## 镜像
 
-镜像是 pod 的根文件系统：由 `webpod-build` 把一个 OCI 镜像（`alpine`、`node:22-alpine` 或你自己的镜像）转换为只读的 EROFS 磁盘（`root.erofs`）、它的分块清单（`root.erofs.wpim`）以及用于传输的压缩副本（`root.erofs.wpz`）。FS Worker 通过 HTTP Range 请求延迟读取镜像，按清单校验每个分块并缓存到 OPFS 中：pod 只会下载它读取的部分。
+镜像是 pod 的根文件系统：由 `webpod-build` 把一个 OCI 镜像（`alpine`、`node:24-alpine` 或你自己的镜像）转换为只读的 EROFS 磁盘（`root.erofs`）、它的分块清单（`root.erofs.wpim`）以及用于传输的压缩副本（`root.erofs.wpz`）。FS Worker 通过 HTTP Range 请求延迟读取镜像，按清单校验每个分块并缓存到 OPFS 中：pod 只会下载它读取的部分。
 
 内置镜像有 `base`（Alpine）、`node`（Node.js 22、npm、yarn、通过 corepack 提供的 pnpm）、`node-fast`（带宿主进程的 `node`）和 `python`（Python 3.12）。见[镜像](/zh-cn/docs/guides/images/)。
 

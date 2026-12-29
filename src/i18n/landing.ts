@@ -36,7 +36,7 @@ const en = {
   theme: { toLight: "Switch to light theme", toDark: "Switch to dark theme" },
   menu: "Menu",
   hero: {
-    badge: "WebPod 0.6 · Open source · Apache-2.0",
+    badge: "WebPod 0.8 · Open source · Apache-2.0",
     title: ["Linux containers,", "right in your browser"],
     lead:
       "WebPod boots unmodified x86-64 Linux container images in the browser, with real processes, a TCP/IP stack, persistent storage and live previews. Your server only serves static files.",
@@ -85,7 +85,7 @@ const en = {
       {
         icon: "window",
         title: "Live previews",
-        text: "pod.net.expose() serves a port of the pod to an isolated iframe on a preview origin, so a dev server in the pod shows up in your app instantly.",
+        text: "pod.net.expose() serves a port of the pod to an isolated iframe on a preview origin, so a dev server in the pod shows up in your app instantly. pod.fetch and pod.net.webSocket reach its servers with their cookies, as a tab would, and pod.share() lets an editor in another page drive the same pod.",
       },
     ],
   },
@@ -96,7 +96,7 @@ const en = {
       "The Vite plugin sets the cross-origin isolation headers and serves the engine and images. The SDK and React components do the rest.",
     tabs: ["React", "SDK", "vite.config.js"],
     points: [
-      { title: "@webpodjs/sdk", text: "bootPod, spawn with a PTY, exec, fs, net, snapshots." },
+      { title: "@webpodjs/sdk", text: "bootPod, spawn with a PTY, exec, fs, net, snapshots, share." },
       { title: "@webpodjs/react", text: "PodProvider, PodTerminal, PodPreview, PodFileTree." },
       { title: "@webpodjs/vite-plugin", text: "COOP / COEP headers, engine and image assets." },
     ],
@@ -173,7 +173,7 @@ const zh: Strings = {
   theme: { toLight: "切换到亮色主题", toDark: "切换到暗色主题" },
   menu: "菜单",
   hero: {
-    badge: "WebPod 0.6 · 开源 · Apache-2.0",
+    badge: "WebPod 0.8 · 开源 · Apache-2.0",
     title: ["Linux 容器，", "就在浏览器标签页里"],
     lead:
       "WebPod 在浏览器中启动未经修改的 x86-64 Linux 容器镜像，提供真实的进程、TCP/IP 协议栈、持久化存储和实时预览。服务器只需提供静态文件。",
@@ -222,7 +222,7 @@ const zh: Strings = {
       {
         icon: "window",
         title: "实时预览",
-        text: "pod.net.expose() 把 pod 的端口提供给预览源上隔离的 iframe，pod 里的开发服务器立即呈现在你的应用中。",
+        text: "pod.net.expose() 把 pod 的端口提供给预览源上隔离的 iframe，pod 里的开发服务器立即呈现在你的应用中。pod.fetch 和 pod.net.webSocket 像标签页一样带着 Cookie 访问其中的服务器，pod.share() 还能让另一个页面里的编辑器驱动同一个 pod。",
       },
     ],
   },
@@ -232,7 +232,7 @@ const zh: Strings = {
     lead: "Vite 插件设置跨源隔离响应头，并提供引擎与镜像资源；其余的交给 SDK 和 React 组件。",
     tabs: ["React", "SDK", "vite.config.js"],
     points: [
-      { title: "@webpodjs/sdk", text: "bootPod、带 PTY 的 spawn、exec、fs、net、快照。" },
+      { title: "@webpodjs/sdk", text: "bootPod、带 PTY 的 spawn、exec、fs、net、快照、共享。" },
       { title: "@webpodjs/react", text: "PodProvider、PodTerminal、PodPreview、PodFileTree。" },
       { title: "@webpodjs/vite-plugin", text: "COOP / COEP 响应头，引擎与镜像资源。" },
     ],

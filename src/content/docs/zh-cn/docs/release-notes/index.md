@@ -10,7 +10,12 @@ sidebar:
 
 | 版本 | |
 |---|---|
-| [0.6.0](/zh-cn/docs/release-notes/0-6-0/) | 对比 0.5.1（最新版本）；从 0.5.x 升级：[升级到 0.6](/zh-cn/docs/resources/upgrade-0-6/) |
+| [0.8.0](/zh-cn/docs/release-notes/0-8-0/) | 对比 0.7.2（最新版本）；从 0.7.x 升级：[升级到 0.8](/zh-cn/docs/resources/upgrade-0-8/) |
+| [0.7.2](/zh-cn/docs/release-notes/0-7-2/) | 对比 0.7.1 |
+| [0.7.1](/zh-cn/docs/release-notes/0-7-1/) | 对比 0.7.0 |
+| [0.7.0](/zh-cn/docs/release-notes/0-7-0/) | 对比 0.6.1；从 0.6.x 升级：[升级到 0.7](/zh-cn/docs/resources/upgrade-0-7/) |
+| [0.6.1](/zh-cn/docs/release-notes/0-6-1/) | 对比 0.6.0 |
+| [0.6.0](/zh-cn/docs/release-notes/0-6-0/) | 对比 0.5.1；从 0.5.x 升级：[升级到 0.6](/zh-cn/docs/resources/upgrade-0-6/) |
 | [0.5.1](/zh-cn/docs/release-notes/0-5-1/) | 对比 0.5.0 |
 | [0.5.0](/zh-cn/docs/release-notes/0-5-0/) | 对比 0.4.4；从 0.4.x 升级：[升级到 0.5](/zh-cn/docs/resources/upgrade-0-5/) |
 | [0.4.4](/zh-cn/docs/release-notes/0-4-4/) | 对比 0.4.3 |

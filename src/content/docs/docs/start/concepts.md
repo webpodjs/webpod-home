@@ -36,7 +36,7 @@ The engine needs `SharedArrayBuffer`, so the page must be **cross-origin isolate
 
 ## Image
 
-An image is a pod's root file system: an OCI image (`alpine`, `node:22-alpine`, your own) converted by `webpod-build` into a read-only EROFS disk (`root.erofs`), its chunk manifest (`root.erofs.wpim`) and a compressed copy for transport (`root.erofs.wpz`). The FS Worker reads it lazily with HTTP Range requests, verifies every chunk against the manifest and caches it in OPFS: a pod downloads only what it reads.
+An image is a pod's root file system: an OCI image (`alpine`, `node:24-alpine`, your own) converted by `webpod-build` into a read-only EROFS disk (`root.erofs`), its chunk manifest (`root.erofs.wpim`) and a compressed copy for transport (`root.erofs.wpz`). The FS Worker reads it lazily with HTTP Range requests, verifies every chunk against the manifest and caches it in OPFS: a pod downloads only what it reads.
 
 The built-in images are `base` (Alpine), `node` (Node.js 22, npm, yarn, pnpm through corepack), `node-fast` (`node` with host processes) and `python` (Python 3.12). See [Images](/docs/guides/images/).
 

@@ -103,6 +103,7 @@ The full list is in [`packages/fs-worker/README.md`](https://github.com/webpodjs
 | `Pod.deleteSharedStorage({ tools, executionOrigin? })` | deletes tool packages (`tools: true`, or their integrities), but those in use: `Promise<{ removed, inUse }>`; a pod whose package went downloads it again at its next use |
 | `Pod.allowSameSiteExecutionOrigin` | `false` (default): an execution origin on the app's site is refused; `true` allows one, with a warning: its code gets the app's SameSite cookies ([Execution origin](/docs/guides/execution-origin/#hosting-it)) |
 | `Pod.defaultExecutionOrigin` | where pods with `hostExec.node` and no `executionOrigin` run: `DEFAULT_EXECUTION_ORIGIN`, `https://webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html`. Set it to your own, or `false` for the page |
+| `Pod.attach(port, options?)` | the pod another page shares on `port` (its `pod.share()`'s, handed over with `window.postMessage`), driven from this page (0.8.0): `Promise<Pod>`, with what the share's `allow` gives (the rest `EACCES`); this page boots nothing, holds none of the pod's storage and needs no cross-origin isolation. `timeoutMs` (default 10 s) for an answer; its `dispose()` detaches ([Booting a pod](/docs/guides/booting/#sharing-a-pod-with-another-page)) |
 | `Pod.defaultPreviewRelay` | where `pod.net.expose` shows previews without a `relay`: `DEFAULT_PREVIEW_RELAY`, `https://{id}.webpodsandbox.top/v<VERSION>/preview-relay.html`. Set it to your own, or `false` for the app's origin |
 
 Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's origin.
@@ -124,7 +125,9 @@ Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's o
 | `pod.net.unexpose(port)` | withdraws that port's preview: its URL answers 503 until `expose` serves it again |
 | `pod.net.on("listen" \| "close", listener)`, `pod.net.listening()` | the pod's listening TCP ports, `{ port, address, runner, pid, command?, inspector? }` (`inspector: true`: a host process's inspector port, 0.6.0): a new `listen` listener first gets the open ones ([Previews](/docs/guides/previews/#listening-ports)) |
 | `pod.net.connect(port)` | a raw TCP connection to a guest port: `{ readable, writable, abort() }`; `ECONNREFUSED` if nothing listens |
-| `pod.fetch(input, init?)` | `fetch()` against a server in the pod (`http://localhost:PORT/...`) |
+| `pod.fetch(input, init?)` | `fetch()` against a server in the pod (`http://localhost:PORT/...`), with the pod's cookies (0.7.0); redirects are not followed |
+| `pod.net.webSocket(url, protocols?, options?)` | a WebSocket to a server in the pod (`ws://localhost:PORT/path`), with the browser's `WebSocket` API and the pod's cookies; `options.headers`: more handshake headers (0.7.0; [Previews](/docs/guides/previews/#websockets-and-cookies)) |
+| `pod.net.cookies` | the pod's cookie jar: the cookies its servers set in answers to `pod.fetch` and `pod.net.webSocket`, sent back as a browser would (by host and port, path, expiry), for as long as the `Pod` object lives; `clear(url?)` forgets them (0.7.0) |
 | `pod.snapshot(name, meta?)` | takes a disk snapshot: `Promise<SnapshotInfo>` |
 | `pod.snapshots` | `PodSnapshots` |
 | `pod.tools` | `PodTools` (wpm) |
@@ -134,6 +137,8 @@ Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's o
 | `pod.on("guest-state", listener)` | each change of `guestState` (0.6.0) |
 | `pod.on("released", listener)` | the page came back from the back/forward cache and the pod was disposed; `event.preventDefault()` keeps the page from reloading ([Browser support and storage](/docs/guides/browser-support/#pages-in-the-backforward-cache)) |
 | `pod.backend` | the backend the pod runs on (an engine backend, or a `RemoteBackend` in an execution origin); its `storage.lost` is `{ since, seen }` at the boot that found the pod's storage cleared, `storage.fresh` whether every store was new ([Browser support and storage](/docs/guides/browser-support/#storage-the-browser-cleared)) |
+| `pod.share({ allow, onDetach? })` | shares the pod with another page (0.8.0): `PodShare`, whose `port` goes to that page for `Pod.attach`. `allow`: `fs` (`true` or `"read"`), `spawn`, `net`, `console`, `hostExec`, `attachGuest`, `snapshots`, checked where the pod runs. One page per share; when it goes, its processes get `SIGHUP` (`onDetach`: `"hangup"`, `"kill"` or `"keep"`). `share.revoke()`, `share.state`, `share.on("attach" \| "detach")`. An execution origin before 0.8.0: `UNSUPPORTED` |
+| `pod.attached` | whether this is another page's pod (`Pod.attach`) |
 | `pod.disposed` | whether `dispose()` was called |
 | `pod.dispose(options?)` | stops the pod; resolves once storage is flushed. Later calls fail with `DISPOSED`. `{ deleteStorage: true }`: then deletes its storage, where it ran |
 
@@ -149,6 +154,7 @@ Unreleased builds of the SDK (`VERSION` `0.0.0`) default previews to the app's o
 | `user` | `uid[:gid]` or `name[:group]`; default the image's user |
 | `stdin` | `ReadableStream<Uint8Array> \| Uint8Array \| string`, piped in and then closed; without it `process.stdin` is writable |
 | `outputBuffer` | bytes of each output stream held while nothing reads it (default 1 MiB; `Infinity` drops nothing) |
+| `ipc` | `true`: an IPC channel to the process, as node's `fork()` gives its child (`process.send`, `process.on("message")`), the app's end `PodProcess.ipc`; JSON messages. Only a host node process has one: a spawn that would run elsewhere fails with `UNSUPPORTED` (0.7.0) |
 
 ### `ExecOptions`
 
@@ -170,11 +176,20 @@ interface PodProcess {
   readonly exit: Promise<ExitStatus>;          // rejects when the process could not be started
   readonly dropped: { stdout: number; stderr: number };
   readonly runner?: "guest" | "host";
+  readonly ipc?: ProcessIpc;                   // spawned with ipc: true
   kill(signal?: Signal): Promise<void>;        // default SIGTERM
   resize(size: { cols: number; rows: number }): Promise<void>;
 }
 
-interface ExitStatus { code: number | null; signal: Signal | null; dropped?: { stdout: number; stderr: number } }
+interface ProcessIpc {                         // as node's ChildProcess: send(), on("message" | "disconnect")
+  send(message: unknown): void;
+  disconnect(): void;
+  readonly connected: boolean;
+  on(event: "message", listener: (message: unknown) => void): () => void;
+  on(event: "disconnect", listener: () => void): () => void;
+}
+
+interface ExitStatus {interface ExitStatus { code: number | null; signal: Signal | null; dropped?: { stdout: number; stderr: number } }
 interface ExecResult extends ExitStatus { stdout: string; stderr: string }
 
 type Signal = "SIGHUP" | "SIGINT" | "SIGQUIT" | "SIGKILL" | "SIGUSR1" | "SIGUSR2" | "SIGTERM"
