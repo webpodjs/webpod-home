@@ -51,7 +51,8 @@ import webpod from "@webpodjs/vite-plugin";
 | 选项 | 默认值 | |
 |---|---|---|
 | `port` | 应用端口 + 2 | 它在 `vite dev` 和 `vite preview` 中的端口，位于另一个回环地址名上 |
-| `url` | | 构建：已部署执行源的 `dist-exec/` 的托管位置，位于与应用不同的站点上（其页面：`<url>webpod/v<version>/sdk/exec-frame.html`） |
+| `namespace` | `false` | 按嵌入方划分的执行源（0.9.0）：在 `vite dev` 和 `vite preview` 中以 `<key>.localhost` 提供，其页面只提供给该键对应的嵌入方；`bootPod` 会填入页面的键（[执行源](/zh-cn/docs/guides/execution-origin/#按嵌入方划分的执行源)） |
+| `url` | | 构建：已部署执行源的 `dist-exec/` 的托管位置，位于与应用不同的站点上（其页面：`<url>webpod/v<version>/sdk/exec-frame.html`）；其中的 `{key}`（`"https://{key}.exec.example-sandbox.net/"`）会保留，用于按嵌入方划分的执行源 |
 | `hosts` | | 构建：应用的源（`webpod-exec.json`、`frame-ancestors`）；`["*"]` 表示任意 |
 | `outDir` | `"dist-exec"` | 构建：它的文件输出到哪里 |
 

@@ -2,7 +2,7 @@
 title: 升级到 0.7
 description: 基于 WebPod 0.6.x 构建的应用迁移到 0.7 时需要修改或了解的内容。
 sidebar:
-  order: 3
+  order: 4
 ---
 
 本页介绍基于 0.6.x 构建的应用迁移到 0.7.0 时需要修改或应当了解的内容。[发布说明](/zh-cn/docs/release-notes/0-7-0/) 列出了全部变化；本页只包含需要应用做些什么的部分。

@@ -26,7 +26,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 
 `static boot(options?: BootOptions): Promise<Pod>`
 
-Boots a pod and resolves once its guest agent answers (and the shared workspace is mounted), or sooner with `waitFor`. Without `engine` or `backend` it rejects with `ENGINE_UNAVAILABLE`. In a Vite app, `bootPod()` from `virtual:webpod` calls it for you ([Vite plugin](/docs/reference/vite-plugin/#bootpodoptions)).
+Boots a pod and resolves once its guest agent answers (and the shared workspace is mounted), or sooner with `waitFor`. A built-in image by name without an engine of the app's (`Pod.boot({ image: "node-fast" })`, from 0.8.2) boots in the SDK's execution origin (`Pod.defaultExecutionOrigin`), with that origin's engine, Workers and copy of the image ([Booting](/docs/guides/booting/#with-the-sdk-directly)). Otherwise, without `engine` or `backend` it rejects with `ENGINE_UNAVAILABLE`. In a Vite app, `bootPod()` from `virtual:webpod` calls it for you ([Vite plugin](/docs/reference/vite-plugin/#bootpodoptions)).
 
 ### `BootOptions`
 
@@ -36,11 +36,11 @@ Boots a pod and resolves once its guest agent answers (and the shared workspace 
 | `memory` | `string \| number` | `"512MiB"` (a boot snapshot's when left out) | guest RAM: `"256MiB"`, `"1GiB"` or bytes |
 | `cpus` | `number` | 1 | vCPUs; more than 1 requires cross-origin isolation |
 | `persist` | `string` | | the persistent volume's name; also keys the pod CA (stable fingerprint) |
-| `image` | `string` | `"webpod/base"` | image name recorded in `pod.config` |
+| `image` | `string` | `"webpod/base"` | image name recorded in `pod.config`. A built-in one (`base`, `node`, `node-fast`, `python`, `webpod/<name>`) in an execution origin, without `engine.fs`, boots that origin's copy of the image (0.8.2) |
 | `isolation` | `"auto" \| "require"` | `"auto"` | `"require"` fails with `NOT_ISOLATED` without cross-origin isolation (`UNSUPPORTED` before 0.6.0) |
 | `network` | `NetworkOptions` | | guest networking; needs `engine.net` |
 | `hostExec` | `HostExecOptions` | off | host processes (experimental) |
-| `executionOrigin` | `string \| false` | none; `Pod.defaultExecutionOrigin` with `hostExec.node` | URL of `exec-frame.html` on another site: the pod runs in a hidden iframe there. `false`: in this page |
+| `executionOrigin` | `string \| false` | none; `Pod.defaultExecutionOrigin` with `hostExec.node` | URL of `exec-frame.html` on another site: the pod runs in a hidden iframe there. `{key}` as the first label of its host name (`NAMESPACED_EXECUTION_ORIGIN`, 0.9.0) is the booting page's key: an execution origin of that page's own ([Execution origin](/docs/guides/execution-origin/#an-execution-origin-per-embedder)). `false`: in this page |
 | `tools` | `ToolLock[]` | | tool packages the pod gets launchers for, downloaded on first use |
 | `outputBuffer` | `number` | 1 MiB | default `SpawnOptions.outputBuffer` of the pod's processes |
 | `waitFor` | `"workspace" \| "host" \| "guest"` | `"guest"` | when `Pod.boot` resolves: once the FS Worker serves the workspace, once host processes are ready, or once the guest is up ([Booting](/docs/guides/booting/#before-the-guest-is-up)) |
@@ -374,6 +374,9 @@ try {
 | `parseSize(value)` | `"1GiB"`, `"512MiB"` or a number to bytes |
 | `iterate(stream)`, `withAsyncIterator(stream)` | async iteration of a `ReadableStream`, on iOS too |
 | `WPM` | where the node images carry wpm |
+| `NAMESPACED_EXECUTION_ORIGIN` | webpodexec.top's execution origin per embedder, `https://{key}.webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html` (0.9.0) |
+| `executionKey(origin)` | an embedder's key: `Promise<string>`, the first 16 bytes of SHA-256 over its origin as 32 hex digits (0.9.0) |
+| `resolveExecutionOrigin(url, origin?)` | the URL with `{key}` filled in for `origin` (default `location.origin`); a URL without `{key}` as it is: `Promise<string>` (0.9.0) |
 | `createMemoryBackend()` (`@webpodjs/sdk/testing`) | an in-memory backend for tests: `Pod.boot({ backend: createMemoryBackend() })` |
 
 ### Lower-level APIs

@@ -10,7 +10,10 @@ Each release's notes summarize what is new against the previous one and list its
 
 | Version | |
 |---|---|
-| [0.8.0](/docs/release-notes/0-8-0/) | against 0.7.2 (latest); upgrading from 0.7.x: [Upgrading to 0.8](/docs/resources/upgrade-0-8/) |
+| [0.9.0](/docs/release-notes/0-9-0/) | against 0.8.2 (latest); upgrading from 0.8.x: [Upgrading to 0.9](/docs/resources/upgrade-0-9/) |
+| [0.8.2](/docs/release-notes/0-8-2/) | against 0.8.1 |
+| [0.8.1](/docs/release-notes/0-8-1/) | against 0.8.0 |
+| [0.8.0](/docs/release-notes/0-8-0/) | against 0.7.2; upgrading from 0.7.x: [Upgrading to 0.8](/docs/resources/upgrade-0-8/) |
 | [0.7.2](/docs/release-notes/0-7-2/) | against 0.7.1 |
 | [0.7.1](/docs/release-notes/0-7-1/) | against 0.7.0 |
 | [0.7.0](/docs/release-notes/0-7-0/) | against 0.6.1; upgrading from 0.6.x: [Upgrading to 0.7](/docs/resources/upgrade-0-7/) |

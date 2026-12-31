@@ -2,7 +2,7 @@
 title: 升级到 0.6
 description: 基于 WebPod 0.5.x 构建的应用迁移到 0.6 时需要修改或了解的内容。
 sidebar:
-  order: 4
+  order: 5
 ---
 
 本页说明基于 0.5.x 构建的应用迁移到 0.6.0 时需要修改或了解的内容。[发布说明](/zh-cn/docs/release-notes/0-6-0/)列出了全部变化；本页只包括对应用有要求的部分。

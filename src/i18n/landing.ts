@@ -36,7 +36,7 @@ const en = {
   theme: { toLight: "Switch to light theme", toDark: "Switch to dark theme" },
   menu: "Menu",
   hero: {
-    badge: "WebPod 0.8 · Open source · Apache-2.0",
+    badge: "WebPod 0.9 · Open source · Apache-2.0",
     title: ["Linux containers,", "right in your browser"],
     lead:
       "WebPod boots unmodified x86-64 Linux container images in the browser, with real processes, a TCP/IP stack, persistent storage and live previews. Your server only serves static files.",
@@ -173,7 +173,7 @@ const zh: Strings = {
   theme: { toLight: "切换到亮色主题", toDark: "切换到暗色主题" },
   menu: "菜单",
   hero: {
-    badge: "WebPod 0.8 · 开源 · Apache-2.0",
+    badge: "WebPod 0.9 · 开源 · Apache-2.0",
     title: ["Linux 容器，", "就在浏览器标签页里"],
     lead:
       "WebPod 在浏览器中启动未经修改的 x86-64 Linux 容器镜像，提供真实的进程、TCP/IP 协议栈、持久化存储和实时预览。服务器只需提供静态文件。",

@@ -39,7 +39,7 @@ description: WebPod 文档：快速开始、指南、API 参考和发布日志�
 ## 资源
 
 - [常见问题与故障排查](/zh-cn/docs/resources/faq/)
-- [升级到 0.8](/zh-cn/docs/resources/upgrade-0-8/)、[升级到 0.7](/zh-cn/docs/resources/upgrade-0-7/)、[升级到 0.6](/zh-cn/docs/resources/upgrade-0-6/)、[升级到 0.5](/zh-cn/docs/resources/upgrade-0-5/)、[升级到 0.4](/zh-cn/docs/resources/upgrade-0-4/)、[升级到 0.3](/zh-cn/docs/resources/upgrade-0-3/)
+- [升级到 0.9](/zh-cn/docs/resources/upgrade-0-9/)、[升级到 0.8](/zh-cn/docs/resources/upgrade-0-8/)、[升级到 0.7](/zh-cn/docs/resources/upgrade-0-7/)、[升级到 0.6](/zh-cn/docs/resources/upgrade-0-6/)、[升级到 0.5](/zh-cn/docs/resources/upgrade-0-5/)、[升级到 0.4](/zh-cn/docs/resources/upgrade-0-4/)、[升级到 0.3](/zh-cn/docs/resources/upgrade-0-3/)
 - [发布日志](/zh-cn/docs/release-notes/)
 - 源代码：[webpodjs/webpod](https://github.com/webpodjs/webpod)，及其[开发者指南](https://github.com/webpodjs/webpod/blob/main/docs/contributing/development.zh-CN.md)和[设计文档](https://github.com/webpodjs/webpod/tree/main/docs/design)
 - 相关仓库：[webpod-images](https://github.com/webpodjs/webpod-images)（内置镜像）、[webpod-examples](https://github.com/webpodjs/webpod-examples)（示例应用和演示站点 [webpod.top](https://webpod.top)）、[webpod-tools](https://github.com/webpodjs/webpod-tools)（工具包）、[webpod-exec](https://github.com/webpodjs/webpod-exec) 和 [webpod-sandbox](https://github.com/webpodjs/webpod-sandbox)（共享源）、[webpod-edge](https://github.com/webpodjs/webpod-edge)（Cloudflare 上的中继和 CORS 代理）
