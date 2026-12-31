@@ -51,7 +51,8 @@ A guide with examples: [Vite plugin](/docs/guides/vite-plugin/).
 | Option | Default | |
 |---|---|---|
 | `port` | the app's port + 2 | its port under `vite dev` and `vite preview`, on the other loopback name |
-| `url` | | builds: where the deployed execution origin's `dist-exec/` is hosted, on another site than the app's (its frame: `<url>webpod/v<version>/sdk/exec-frame.html`) |
+| `namespace` | `false` | an execution origin per embedder (0.9.0): served on `<key>.localhost` under `vite dev` and `vite preview`, its pages only to the embedder of that key; `bootPod` fills in the page's key ([Execution origin](/docs/guides/execution-origin/#an-execution-origin-per-embedder)) |
+| `url` | | builds: where the deployed execution origin's `dist-exec/` is hosted, on another site than the app's (its frame: `<url>webpod/v<version>/sdk/exec-frame.html`); `{key}` in it (`"https://{key}.exec.example-sandbox.net/"`) is kept, for an execution origin per embedder |
 | `hosts` | | builds: the app's origins (`webpod-exec.json`, `frame-ancestors`); `["*"]` for any |
 | `outDir` | `"dist-exec"` | builds: where its files go |
 

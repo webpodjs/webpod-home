@@ -39,7 +39,7 @@ description: WebPod documentation, getting started, guides, API reference and re
 ## Resources
 
 - [FAQ and troubleshooting](/docs/resources/faq/)
-- [Upgrading to 0.8](/docs/resources/upgrade-0-8/), [to 0.7](/docs/resources/upgrade-0-7/), [to 0.6](/docs/resources/upgrade-0-6/), [to 0.5](/docs/resources/upgrade-0-5/), [to 0.4](/docs/resources/upgrade-0-4/), [to 0.3](/docs/resources/upgrade-0-3/)
+- [Upgrading to 0.9](/docs/resources/upgrade-0-9/), [to 0.8](/docs/resources/upgrade-0-8/), [to 0.7](/docs/resources/upgrade-0-7/), [to 0.6](/docs/resources/upgrade-0-6/), [to 0.5](/docs/resources/upgrade-0-5/), [to 0.4](/docs/resources/upgrade-0-4/), [to 0.3](/docs/resources/upgrade-0-3/)
 - [Release notes](/docs/release-notes/)
 - Source code: [webpodjs/webpod](https://github.com/webpodjs/webpod), with its [developer guide](https://github.com/webpodjs/webpod/blob/main/docs/contributing/development.md) and [design documents](https://github.com/webpodjs/webpod/tree/main/docs/design)
 - Related repositories: [webpod-images](https://github.com/webpodjs/webpod-images) (built-in images), [webpod-examples](https://github.com/webpodjs/webpod-examples) (example apps and the [webpod.top](https://webpod.top) demo), [webpod-tools](https://github.com/webpodjs/webpod-tools) (tool packages), [webpod-exec](https://github.com/webpodjs/webpod-exec) and [webpod-sandbox](https://github.com/webpodjs/webpod-sandbox) (the shared origins), [webpod-edge](https://github.com/webpodjs/webpod-edge) (the relay and CORS proxy on Cloudflare)

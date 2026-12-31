@@ -2,7 +2,7 @@
 title: Upgrading to 0.7
 description: What an app built on WebPod 0.6.x changes, or should know, when it moves to 0.7.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 This page covers what an app built on 0.6.x needs to change, or should know, when it moves to 0.7.0. The [release notes](/docs/release-notes/0-7-0/) list everything; this page is only the part that asks something of the app.

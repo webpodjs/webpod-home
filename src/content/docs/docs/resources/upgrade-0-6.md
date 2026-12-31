@@ -2,7 +2,7 @@
 title: Upgrading to 0.6
 description: What an app built on WebPod 0.5.x changes, or should know, when it moves to 0.6.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 This page covers what an app built on 0.5.x needs to change, or should know, when it moves to 0.6.0. The [release notes](/docs/release-notes/0-6-0/) list everything; this page is only the part that asks something of the app.

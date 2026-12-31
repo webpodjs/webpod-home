@@ -26,7 +26,7 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 
 `static boot(options?: BootOptions): Promise<Pod>`
 
-启动一个 pod，在其客户机代理程序响应（并挂载好共享工作区）后 resolve；设置 `waitFor` 时会更早 resolve。没有 `engine` 或 `backend` 时以 `ENGINE_UNAVAILABLE` reject。在 Vite 应用中，`virtual:webpod` 的 `bootPod()` 会替你调用它（[Vite 插件](/zh-cn/docs/reference/vite-plugin/#bootpodoptions)）。
+启动一个 pod，在其客户机代理程序响应（并挂载好共享工作区）后 resolve；设置 `waitFor` 时会更早 resolve。按名称使用内置镜像且应用没有提供引擎时（`Pod.boot({ image: "node-fast" })`，0.8.2 起），pod 在 SDK 的执行源（`Pod.defaultExecutionOrigin`）中启动，使用该执行源的引擎、Worker 和镜像副本（[启动](/zh-cn/docs/guides/booting/#直接使用-sdk)）。否则，没有 `engine` 或 `backend` 时以 `ENGINE_UNAVAILABLE` reject。在 Vite 应用中，`virtual:webpod` 的 `bootPod()` 会替你调用它（[Vite 插件](/zh-cn/docs/reference/vite-plugin/#bootpodoptions)）。
 
 ### `BootOptions`
 
@@ -36,11 +36,11 @@ import { Pod, fsWorker, netWorker, WebPodError } from "@webpodjs/sdk";
 | `memory` | `string \| number` | `"512MiB"`（未指定时取启动快照的值） | 客户机内存：`"256MiB"`、`"1GiB"` 或字节数 |
 | `cpus` | `number` | 1 | vCPU 数；大于 1 时需要跨源隔离 |
 | `persist` | `string` | | 持久化卷的名称；也用作 pod CA 的键（指纹保持稳定） |
-| `image` | `string` | `"webpod/base"` | 记录在 `pod.config` 中的镜像名 |
+| `image` | `string` | `"webpod/base"` | 记录在 `pod.config` 中的镜像名。在执行源中且没有 `engine.fs` 时，内置镜像（`base`、`node`、`node-fast`、`python`、`webpod/<name>`）会启动该执行源中的镜像副本（0.8.2） |
 | `isolation` | `"auto" \| "require"` | `"auto"` | `"require"` 在没有跨源隔离时以 `NOT_ISOLATED` 失败（0.6.0 之前为 `UNSUPPORTED`） |
 | `network` | `NetworkOptions` | | 客户机网络；需要 `engine.net` |
 | `hostExec` | `HostExecOptions` | 关闭 | 宿主进程（实验性） |
-| `executionOrigin` | `string \| false` | 无；有 `hostExec.node` 时为 `Pod.defaultExecutionOrigin` | 另一个站点上 `exec-frame.html` 的 URL：pod 在那里的隐藏 iframe 中运行。`false`：在当前页面中运行 |
+| `executionOrigin` | `string \| false` | 无；有 `hostExec.node` 时为 `Pod.defaultExecutionOrigin` | 另一个站点上 `exec-frame.html` 的 URL：pod 在那里的隐藏 iframe 中运行。主机名的第一个标签为 `{key}` 时（`NAMESPACED_EXECUTION_ORIGIN`，0.9.0），它是启动 pod 的页面的键：该页面专属的执行源（[执行源](/zh-cn/docs/guides/execution-origin/#按嵌入方划分的执行源)）。`false`：在当前页面中运行 |
 | `tools` | `ToolLock[]` | | pod 获得启动器的工具包，首次使用时下载 |
 | `outputBuffer` | `number` | 1 MiB | pod 中进程的默认 `SpawnOptions.outputBuffer` |
 | `waitFor` | `"workspace" \| "host" \| "guest"` | `"guest"` | `Pod.boot` 何时 resolve：FS Worker 提供工作区时、宿主进程就绪时，或客户机就绪时（[启动 pod](/zh-cn/docs/guides/booting/#客户机就绪之前)） |
@@ -374,6 +374,9 @@ try {
 | `parseSize(value)` | 把 `"1GiB"`、`"512MiB"` 或数字转换为字节数 |
 | `iterate(stream)`、`withAsyncIterator(stream)` | 对 `ReadableStream` 进行异步迭代，iOS 上同样可用 |
 | `WPM` | node 镜像中 wpm 的位置 |
+| `NAMESPACED_EXECUTION_ORIGIN` | webpodexec.top 按嵌入方划分的执行源，`https://{key}.webpodexec.top/webpod/v<VERSION>/sdk/exec-frame.html`（0.9.0） |
+| `executionKey(origin)` | 嵌入方的键：`Promise<string>`，对其源做 SHA-256 后取前 16 字节，写成 32 位十六进制数字（0.9.0） |
+| `resolveExecutionOrigin(url, origin?)` | 为 `origin`（默认 `location.origin`）填入 `{key}` 后的 URL；不含 `{key}` 的 URL 原样返回：`Promise<string>`（0.9.0） |
 | `createMemoryBackend()`（`@webpodjs/sdk/testing`） | 用于测试的内存后端：`Pod.boot({ backend: createMemoryBackend() })` |
 
 ### 底层 API
